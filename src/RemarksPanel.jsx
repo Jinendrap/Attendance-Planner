@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient.js'
 import { fmt } from './dateUtils.js'
 import Expand from './Expand.jsx'
+import { SQL_HINT } from './taskLogic.js'
 
 // Remarks for one class (one subject, one date, one start time). A remark can also create a task with a deadline.
 export default function RemarksPanel({ semesterId, subjectId, date, start, onChanged }) {
@@ -9,6 +10,7 @@ export default function RemarksPanel({ semesterId, subjectId, date, start, onCha
   const [note, setNote] = useState('')
   const [hasDue, setHasDue] = useState(false)
   const [due, setDue] = useState('')
+  const [dueTime, setDueTime] = useState('')
   const [kind, setKind] = useState('task')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -41,14 +43,15 @@ export default function RemarksPanel({ semesterId, subjectId, date, start, onCha
         const t = await supabase.from('tasks').insert({
           semester_id: semesterId, subject_id: subjectId, remark_id: r.data.id,
           title: text.length > 80 ? `${text.slice(0, 77)}…` : text, kind, due_date: due,
+          ...(dueTime ? { due_time: dueTime } : {}),
         })
         if (t.error) throw t.error
       }
-      setNote(''); setHasDue(false); setDue(''); setAdding(false)
+      setNote(''); setHasDue(false); setDue(''); setDueTime(''); setAdding(false)
       await load()
       onChanged?.()
     } catch {
-      setMsg('Could not save. Check your internet connection and try again.')
+      setMsg(`Could not save. Check your internet connection and try again. ${SQL_HINT}`)
     }
     setBusy(false)
   }
@@ -90,8 +93,10 @@ export default function RemarksPanel({ semesterId, subjectId, date, start, onCha
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="task">Task</option>
               <option value="assignment">Assignment</option>
+              <option value="test">Test</option>
             </select>
           </label>
+          <label>Time (optional)<input type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} /></label>
         </div>
       )}
       {msg && <p className="error">{msg}</p>}

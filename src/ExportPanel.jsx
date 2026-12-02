@@ -102,6 +102,7 @@ export default function ExportPanel({ semester }) {
           { label: 'Subject', value: (r) => name.get(r.subject_id) || '' },
           { label: 'Type', value: (r) => r.kind },
           { label: 'Deadline', value: (r) => r.due_date || '' },
+          { label: 'Time', value: (r) => (r.due_time ? r.due_time.slice(0, 5) : '') },
           { label: 'Done', value: (r) => (r.done ? 'Yes' : 'No') },
           { label: 'Completed on', value: (r) => (r.done_at ? r.done_at.slice(0, 10) : '') },
         ], t.data))

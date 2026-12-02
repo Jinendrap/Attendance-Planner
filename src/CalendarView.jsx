@@ -10,6 +10,8 @@ import ExtraClassForm from './ExtraClassForm.jsx'
 import useSwipe from './useSwipe.js'
 import useBackClose from './useBack.js'
 import Pencil from './Pencil.jsx'
+import TaskModal from './TaskModal.jsx'
+import { timeOf, KIND_LABEL } from './taskLogic.js'
 
 const PX = 52 // pixels per hour
 const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -57,10 +59,29 @@ function Blk({ b, st, top, h, onOpen }) {
   )
 }
 
-function TimeGrid({ days, byDay, now, onOpen, onDay }) {
+const taskTip = (t) => `${KIND_LABEL[t.kind] || 'Task'}: ${t.title}${timeOf(t) ? ` · ${timeOf(t)}` : ''}${t.done ? ' (done)' : ''}`
+
+function TaskChip({ t, onTask, pin, style }) {
+  return (
+    <button
+      className={`tchip${pin ? ' pin' : ''}${t.done ? ' done' : ''}`}
+      style={{ borderLeftColor: t.subjects?.colour || 'var(--accent)', ...style }}
+      title={taskTip(t)}
+      onClick={(e) => { e.stopPropagation(); onTask(t) }}
+    >
+      <span className="flag" aria-hidden="true">⚑</span>
+      {timeOf(t) && <b>{timeOf(t)}</b>}
+      <span className="tt">{t.title}</span>
+    </button>
+  )
+}
+
+function TimeGrid({ days, byDay, tasksByDay = {}, now, onOpen, onDay, onTask }) {
   const all = days.flatMap((d) => byDay[d] || [])
-  const startH = Math.min(8, ...all.map((b) => Math.floor(toMin(b.start) / 60)))
-  const endH = Math.max(17, ...all.map((b) => Math.ceil(toMin(b.end) / 60)))
+  const timed = days.flatMap((d) => (tasksByDay[d] || []).filter((t) => timeOf(t)))
+  const allDay = days.some((d) => (tasksByDay[d] || []).some((t) => !timeOf(t)))
+  const startH = Math.min(8, ...all.map((b) => Math.floor(toMin(b.start) / 60)), ...timed.map((t) => Math.floor(toMin(timeOf(t)) / 60)))
+  const endH = Math.max(17, ...all.map((b) => Math.ceil(toMin(b.end) / 60)), ...timed.map((t) => Math.floor(toMin(timeOf(t)) / 60) + 1))
   const hours = Array.from({ length: endH - startH }, (_, i) => startH + i)
   const height = (endH - startH) * PX
   const cols = `44px repeat(${days.length}, minmax(0, 1fr))`
@@ -78,6 +99,12 @@ function TimeGrid({ days, byDay, now, onOpen, onDay }) {
             <Pencil seed={i} sw={2.4} fx={0.16} fy={0.3} maxX={18} maxY={9} maxW={92} center />
           </button>
         ))}
+        {allDay && <div className="adlabel">All day</div>}
+        {allDay && days.map((d) => (
+          <div key={`ad${d}`} className="adcell">
+            {(tasksByDay[d] || []).filter((t) => !timeOf(t)).map((t) => <TaskChip key={t.id} t={t} onTask={onTask} />)}
+          </div>
+        ))}
         <div className="hours" style={{ height }}>
           {hours.map((h) => <span key={h} style={{ top: (h - startH) * PX }}>{String(h).padStart(2, '0')}:00</span>)}
         </div>
@@ -89,6 +116,20 @@ function TimeGrid({ days, byDay, now, onOpen, onDay }) {
               const h = Math.max(24, ((toMin(b.end) - toMin(b.start)) * PX) / 60 - 2)
               return <Blk key={b.key} b={b} st={st} top={top} h={h} onOpen={onOpen} />
             })}
+            {(() => {
+              let floor = -1
+              return (tasksByDay[d] || []).filter((t) => timeOf(t)).sort((a, b) => timeOf(a).localeCompare(timeOf(b))).map((t) => {
+                const base = ((toMin(timeOf(t)) - startH * 60) * PX) / 60
+                const top = Math.max(base, floor)
+                floor = top + 22
+                return (
+                  <div key={t.id}>
+                    <div className="dline" style={{ top: base }} />
+                    <TaskChip t={t} pin onTask={onTask} style={{ top }} />
+                  </div>
+                )
+              })
+            })()}
             {d === now.date && now.minutes >= startH * 60 && now.minutes <= endH * 60 && (
               <div className="nowline" style={{ top: ((now.minutes - startH * 60) * PX) / 60 }} />
             )}
@@ -99,19 +140,24 @@ function TimeGrid({ days, byDay, now, onOpen, onDay }) {
   )
 }
 
-function MonthGrid({ date, byDay, now, onDay }) {
+function MonthGrid({ date, byDay, tasksByDay = {}, now, onDay }) {
   return (
     <div className="month">
       {WEEKDAY_SHORT.map((w) => <div key={w} className="mhead">{w}</div>)}
       {monthGrid(date).map((d, i) => {
         const list = byDay[d] || []
+        const ts = tasksByDay[d] || []
+        const more = Math.max(0, list.length - 3) + Math.max(0, ts.length - 2)
         return (
           <button key={d} className={`mcell hp ${d.slice(0, 7) !== date.slice(0, 7) ? 'other' : ''} ${d === now.date ? 'today' : ''}`} onClick={() => onDay(d)}>
             <span className="mnum">{Number(d.slice(8))}</span>
+            {ts.slice(0, 2).map((t) => (
+              <span key={t.id} className={`chip mtask${t.done ? ' done' : ''}`} title={taskTip(t)} style={{ borderLeftColor: t.subjects?.colour || 'var(--accent)' }}>⚑ {timeOf(t) ? `${timeOf(t)} ` : ''}{t.title}</span>
+            ))}
             {list.slice(0, 3).map((b) => (
               <span key={b.key} className={`chip ${blockState(b, now)}`} style={{ background: `${b.colour}30`, borderLeftColor: b.colour }}>{b.subject}</span>
             ))}
-            {list.length > 3 && <span className="more">+{list.length - 3}</span>}
+            {more > 0 && <span className="more">+{more}</span>}
             <Pencil seed={i} sw={3} fx={0.07} fy={0.1} maxX={14} maxY={10} />
           </button>
         )
@@ -136,6 +182,8 @@ export default function CalendarView({ semester, onMark }) {
   const [subjects, setSubjects] = useState([])
   const [extra, setExtra] = useState(null) // { swapOf: block | null }
   const [note, setNote] = useState('')
+  const [tasks, setTasks] = useState([])
+  const [taskOpen, setTaskOpen] = useState(null)
   const [slide, setSlide] = useState('') // direction of the last swipe, used for the slide animation
 
   useEffect(() => {
@@ -178,6 +226,20 @@ export default function CalendarView({ semester, onMark }) {
       })
     return () => { off = true }
   }, [semester.id, range, reload])
+
+  useEffect(() => {
+    let off = false
+    supabase.from('tasks').select('*, subjects(name, colour)')
+      .eq('semester_id', semester.id).gte('due_date', range[0]).lte('due_date', range[1])
+      .then(({ data, error: err }) => { if (!off) setTasks(err ? [] : data) })
+    return () => { off = true }
+  }, [semester.id, range, reload])
+
+  const tasksByDay = useMemo(() => {
+    const out = {}
+    for (const t of tasks) (out[t.due_date] ||= []).push(t)
+    return out
+  }, [tasks])
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const blocks = useMemo(() => toBlocks(withQueue(rows)), [rows, tick])
@@ -285,17 +347,17 @@ export default function CalendarView({ semester, onMark }) {
       )}
       {view === 'day' ? (
         <div key={date} className={`dayswipe ${slide ? `slide-${slide}` : ''}`} {...swipe}>
-          {loading && !rows.length ? <p className="muted">Loading…</p> : <TimeGrid days={[date]} byDay={byDay} now={now} onOpen={(b) => setOpenKey(b.key)} onDay={goDay} />}
-          {!loading && !(byDay[date] || []).length && <p className="muted">No classes on this day.</p>}
+          {loading && !rows.length ? <p className="muted">Loading…</p> : <TimeGrid days={[date]} byDay={byDay} tasksByDay={tasksByDay} now={now} onOpen={(b) => setOpenKey(b.key)} onDay={goDay} onTask={setTaskOpen} />}
+          {!loading && !(byDay[date] || []).length && !(tasksByDay[date] || []).length && <p className="muted">No classes on this day.</p>}
         </div>
       ) : loading && !rows.length ? <p className="muted">Loading…</p> : (
         <div key={view} className={`viewfade ${loading ? 'busy' : ''}`}>
           {view === 'month'
-            ? <MonthGrid date={date} byDay={byDay} now={now} onDay={goDay} />
-            : <TimeGrid days={weekDays()} byDay={byDay} now={now} onOpen={(b) => setOpenKey(b.key)} onDay={goDay} />}
+            ? <MonthGrid date={date} byDay={byDay} tasksByDay={tasksByDay} now={now} onDay={goDay} />
+            : <TimeGrid days={weekDays()} byDay={byDay} tasksByDay={tasksByDay} now={now} onOpen={(b) => setOpenKey(b.key)} onDay={goDay} onTask={setTaskOpen} />}
         </div>
       )}
-      <p className="legend muted">Tap a class to mark attendance. Cancelled classes are struck through.{view === 'day' ? ' Swipe left or right to change the day.' : ''}</p>
+      <p className="legend muted">Tap a class to mark attendance, or a ⚑ deadline to edit it. Cancelled classes are struck through.{view === 'day' ? ' Swipe left or right to change the day.' : ''}</p>
 
       {open && createPortal(
         <div className="backdrop" onClick={() => setOpenKey(null)}>
@@ -323,6 +385,7 @@ export default function CalendarView({ semester, onMark }) {
         </div>,
         document.body
       )}
+      {taskOpen && <TaskModal task={taskOpen} subjects={subjects} onClose={() => setTaskOpen(null)} onChanged={() => setReload((r) => r + 1)} />}
       {extra && createPortal(
         <div className="backdrop" onClick={() => setExtra(null)}>
           <ExtraClassForm

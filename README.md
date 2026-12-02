@@ -29,10 +29,11 @@ Anyone can sign in with Google and gets their own private planner.
 - Present / absent marking, with a Pending list for missed classes
 - Subject-wise attendance dashboard (percentage, classes you can still miss)
 - Leave simulator that uses the real classes on the chosen dates, says whether enough classes are left to recover, and can combine several saved plans
-- Class remarks (written any time, opened with a Remarks button), tasks and deadlines, CSV export
+- Class remarks (written any time, opened with a Remarks button), tasks, assignments and tests with an optional due time, shown on the calendar; CSV export
 - Experiential classes: a switch per class or per session; they count as Present automatically
 - Course hours: credits per subject (4 credits = 60 hours) and a one-tap clean-up of classes above the limit
 - Installable on Android as an app, works offline for reading, class reminders
+- Changing or deleting a weekly class asks whether to change future classes only or past classes too, shows what will happen first, and adjusts attendance and hours
 - Light and dark theme
 - A fidget ID card: tap the small ID button in the header to play with it (close with Close, Esc or a tap outside)
 - Each person has their own data and can delete their account from Settings
@@ -48,7 +49,7 @@ You need free accounts on GitHub, Supabase, Vercel and Google Cloud. Do the step
 2. Open the SQL Editor and run these files from the `supabase/` folder, one at a time, in this order:
    `phase2_schema.sql`, `phase4_attendance.sql`, `phase5b_ignored.sql`, `phase6_holidays.sql`,
    `phase7_notifications.sql`, `phase8_remarks_tasks.sql`, `phase10_profiles.sql`, `phase11_multiuser.sql`,
-   `phase12_credits_experiential.sql`.
+   `phase12_credits_experiential.sql`, `phase13_task_time_test.sql`.
    (`phase1.sql` is not needed.) The last query shows a safety table: every row should say
    "protected by owner policy" or "locked". If any row says PROBLEM, do not share the app.
 

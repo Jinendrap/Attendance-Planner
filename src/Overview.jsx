@@ -5,7 +5,7 @@ import { buildDashboard } from './engine.js'
 import { nowIST, fmt, toMin, addDays } from './dateUtils.js'
 import { toBlocks, blockState, STATE_LABEL } from './calendarLogic.js'
 import { checkHours } from './hoursLogic.js'
-import { groupTasks, dueLabel } from './taskLogic.js'
+import { groupTasks, dueLabel, KIND_LABEL, timeOf } from './taskLogic.js'
 import RemarksPanel from './RemarksPanel.jsx'
 import AttendancePanel from './AttendancePanel.jsx'
 import Pencil from './Pencil.jsx'
@@ -73,7 +73,7 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
   const { dash, blocks, ahead, hoursOver, tasks, remarks } = data
   const o = dash.overall
   const risk = dash.rows.filter((r) => r.state === 'below' || r.state === 'edge')
-  const g = tasks ? groupTasks(tasks, now.date) : null
+  const g = tasks ? groupTasks(tasks, now.date, now.minutes) : null
   const urgent = g ? [...g.overdue, ...g.today, ...g.soon] : []
   // Earliest first (the blocks come grouped by subject, not by time).
   const byTime = (a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start)
@@ -203,7 +203,7 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
           {g && !urgent.length && <p className="muted">Nothing due in the next 7 days.</p>}
           {urgent.slice(0, 5).map((t) => (
             <div className="slot" key={t.id} style={{ borderLeftColor: t.subjects?.colour || 'var(--line)' }}>
-              <span className="grow"><strong>{t.title}</strong>{t.subjects?.name ? <><br /><span className="muted small-text">{t.subjects.name}</span></> : null}</span>
+              <span className="grow"><strong>{t.title}</strong><br /><span className="muted small-text">{[t.subjects?.name, KIND_LABEL[t.kind] && t.kind !== 'task' ? KIND_LABEL[t.kind] : '', timeOf(t)].filter(Boolean).join(' · ')}</span></span>
               <span className={`pill ${t.due_date < now.date ? 'below' : 'edge'}`}>{dueLabel(t.due_date, now.date)}</span>
             </div>
           ))}

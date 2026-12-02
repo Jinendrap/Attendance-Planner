@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient.js'
 import { DAYS, WEEK_ORDER, hhmm } from './config.js'
-import { nowIST, toMin } from './dateUtils.js'
-import { planResync } from './slotEdit.js'
+import { toMin } from './dateUtils.js'
+import { applySlotPlan } from './slotApply.js'
+import SlotChangeModal from './SlotChangeModal.jsx'
+import { syncHolidays } from './holidays.js'
 import { attOf } from './calendarLogic.js'
 import { AddSubjectForm, AddClassForm } from './AddForms.jsx'
 import HoursPanel from './HoursPanel.jsx'
@@ -18,6 +20,7 @@ export default function Home({ semester, userId, onImport }) {
   const [busy, setBusy] = useState(false)
   const [editError, setEditError] = useState('')
   const [adding, setAdding] = useState(null) // 'subject' | 'class' | null
+  const [pending, setPending] = useState(null) // a timetable change waiting for the "which classes?" answer
 
   useEffect(() => {
     let cancelled = false
@@ -71,26 +74,17 @@ export default function Home({ semester, userId, onImport }) {
   }
 
   async function deleteSlot(x) {
-    const today = nowIST().date
-    const q = await supabase.from('sessions').select('id, attendance(status)').eq('slot_id', x.id).gte('session_date', today)
+    const q = await supabase.from('sessions').select('*, attendance(id, status)').eq('slot_id', x.id)
     if (q.error) { setNote('Could not check this class. Try again.'); return }
-    const marks = q.data.filter((r) => attOf(r)).length
-    const ok = window.confirm(`Delete this weekly class (${DAYS[x.weekday]} ${hhmm(x.start_time)}–${hhmm(x.end_time)}, ${x.subjects?.name})?\n\nIts ${q.data.length} sessions from today onward and ${marks} attendance marks on them will be removed. Earlier sessions stay.`)
-    if (!ok) return
-    if (q.data.length) {
-      const r = await supabase.from('sessions').delete().in('id', q.data.map((r) => r.id))
-      if (r.error) { setNote('Could not delete the sessions. Try again.'); return }
-    }
-    const r2 = await supabase.from('timetable_slots').delete().eq('id', x.id)
-    if (r2.error) { setNote('Could not delete the class. Try again.'); return }
-    done('Weekly class deleted.')
+    setPending({ kind: 'delete', error: '', items: [{ slot: x, rows: q.data, vals: null }], what: `${DAYS[x.weekday]} ${hhmm(x.start_time)}–${hhmm(x.end_time)}, ${x.subjects?.name}` })
   }
 
   const startEdit = (x) => {
     setEditError('')
-    setEditing({ id: x.id, start: hhmm(x.start_time), end: hhmm(x.end_time), sessions: x.sessions_per_class, room: x.room, faculty: x.faculty, applyAll: true })
+    setEditing({ id: x.id, subjectId: x.subject_id, weekday: x.weekday, start: hhmm(x.start_time), end: hhmm(x.end_time), sessions: x.sessions_per_class, room: x.room, faculty: x.faculty, applyAll: true })
   }
 
+  // Step 1: check the form and load the affected classes, then ask which classes to change.
   async function saveEdit() {
     const f = editing
     const slot = slots.find((x) => x.id === f.id)
@@ -101,49 +95,64 @@ export default function Home({ semester, userId, onImport }) {
     if (!Number.isInteger(n) || n < 1 || n > 6) { setEditError('Sessions must be a whole number from 1 to 6.'); return }
     setBusy(true); setEditError('')
     try {
-      const today = nowIST().date
       const targets = f.applyAll
         ? slots.filter((x) => x.subject_id === slot.subject_id && hhmm(x.start_time) === hhmm(slot.start_time) && hhmm(x.end_time) === hhmm(slot.end_time))
         : [slot]
+      const items = []
       for (const t of targets) {
         const main = t.id === slot.id
         const vals = {
+          subjectId: main ? f.subjectId : t.subject_id, weekday: main ? Number(f.weekday) : t.weekday,
           start: f.start, end: f.end, sessions: n,
           room: main ? f.room.trim() : t.room, faculty: main ? f.faculty.trim() : t.faculty,
         }
-        const ss = await supabase.from('sessions').select('*').eq('slot_id', t.id).gte('session_date', today)
+        const ss = await supabase.from('sessions').select('*, attendance(id, status)').eq('slot_id', t.id)
         if (ss.error) throw ss.error
-        const plan = planResync(ss.data, vals)
-        if (plan.deleteIds.length) {
-          const a = await supabase.from('attendance').select('id', { count: 'exact', head: true }).in('session_id', plan.deleteIds)
-          if (!a.error && a.count > 0 && !window.confirm(`${a.count} attendance mark(s) on the removed sessions will be deleted. Continue?`)) {
-            throw new Error('Cancelled. Nothing was changed.')
-          }
-        }
-        const up = await supabase.from('timetable_slots')
-          .update({ start_time: vals.start, end_time: vals.end, sessions_per_class: n, room: vals.room, faculty: vals.faculty })
-          .eq('id', t.id)
-        if (up.error) throw up.error
-        if (plan.deleteIds.length) {
-          const r = await supabase.from('sessions').delete().in('id', plan.deleteIds)
-          if (r.error) throw r.error
-        }
-        if (plan.upserts.length) {
-          const r = await supabase.from('sessions').upsert(plan.upserts, { onConflict: 'id' })
-          if (r.error) throw r.error
-        }
-        if (plan.inserts.length) {
-          const r = await supabase.from('sessions').insert(plan.inserts)
-          if (r.error) throw r.error
-        }
+        items.push({ slot: t, rows: ss.data, vals })
       }
-      setEditing(null)
-      setNote(`Updated ${targets.length} weekly ${targets.length === 1 ? 'class' : 'classes'}. Classes from today onward were changed; earlier ones were left as they were.`)
-      setReload(reload + 1)
+      const subjName = (id) => subjects.find((x) => x.id === id)?.name || 'subject'
+      const bits = []
+      if (f.subjectId !== slot.subject_id) bits.push(`subject ${subjName(slot.subject_id)} → ${subjName(f.subjectId)}`)
+      if (Number(f.weekday) !== slot.weekday) bits.push(`day ${DAYS[slot.weekday]} → ${DAYS[Number(f.weekday)]}`)
+      if (f.start !== hhmm(slot.start_time) || f.end !== hhmm(slot.end_time)) bits.push(`time ${hhmm(slot.start_time)}–${hhmm(slot.end_time)} → ${f.start}–${f.end}`)
+      if (n !== slot.sessions_per_class) bits.push(`sessions ${slot.sessions_per_class} → ${n}`)
+      if (f.room.trim() !== (slot.room || '') || f.faculty.trim() !== (slot.faculty || '')) bits.push('room or faculty')
+      setPending({ kind: 'edit', error: '', items, what: `${subjName(slot.subject_id)}, ${DAYS[slot.weekday]}: ${bits.join(', ') || 'no change'}` })
     } catch (e) {
-      setEditError(e.message || 'Could not save the change.')
+      setEditError(e.message || 'Could not check the classes. Try again.')
     }
     setBusy(false)
+  }
+
+  // Step 2: after the answer, change the weekly class and its dated sessions.
+  async function confirmChange(plans) {
+    const p = pending
+    setPending({ ...p, busy: true, error: '' })
+    try {
+      if (p.kind === 'delete') {
+        await applySlotPlan(plans[0])
+        const r2 = await supabase.from('timetable_slots').delete().eq('id', p.items[0].slot.id)
+        if (r2.error) throw r2.error
+        await syncHolidays(semester.id)
+        setPending(null)
+        done(`Weekly class deleted (${plans[0].summary.removed} sessions removed).`)
+        return
+      }
+      for (const it of p.items) {
+        const up = await supabase.from('timetable_slots')
+          .update({ subject_id: it.vals.subjectId, weekday: it.vals.weekday, start_time: it.vals.start, end_time: it.vals.end, sessions_per_class: it.vals.sessions, room: it.vals.room, faculty: it.vals.faculty })
+          .eq('id', it.slot.id)
+        if (up.error) throw new Error(up.error.code === '23505' ? 'This subject already has a class on that day at that start time.' : up.error.message)
+      }
+      for (const plan of plans) await applySlotPlan(plan)
+      await syncHolidays(semester.id)
+      const S = plans.reduce((a, x) => ({ c: a.c + x.summary.classes, k: a.k + x.summary.kept }), { c: 0, k: 0 })
+      setPending(null); setEditing(null)
+      setNote(`Updated ${p.items.length} weekly ${p.items.length === 1 ? 'class' : 'classes'}: ${S.c} class days changed, ${S.k} attendance marks kept.`)
+      setReload((r) => r + 1)
+    } catch (e) {
+      setPending({ ...p, busy: false, error: e.message || 'Could not save the change. Nothing else was changed.' })
+    }
   }
 
   if (state === 'loading') return <section className="panel"><p>Loading…</p></section>
@@ -219,6 +228,16 @@ export default function Home({ semester, userId, onImport }) {
                   {editing?.id === x.id && (
                     <div className="editform">
                       <div className="formgrid">
+                        <label>Subject
+                          <select value={editing.subjectId} onChange={(e) => setEditing({ ...editing, subjectId: e.target.value })}>
+                            {subjects.map((sj) => <option key={sj.id} value={sj.id}>{sj.name}</option>)}
+                          </select>
+                        </label>
+                        <label>Day
+                          <select value={editing.weekday} onChange={(e) => setEditing({ ...editing, weekday: Number(e.target.value) })}>
+                            {WEEK_ORDER.map((d) => <option key={d} value={d}>{DAYS[d]}</option>)}
+                          </select>
+                        </label>
                         <label>Start<input type="time" value={editing.start} onChange={(e) => setEditing({ ...editing, start: e.target.value })} /></label>
                         <label>End<input type="time" value={editing.end} onChange={(e) => setEditing({ ...editing, end: e.target.value })} /></label>
                         <label>Sessions<input type="number" min="1" max="6" value={editing.sessions} onChange={(e) => setEditing({ ...editing, sessions: e.target.value })} /></label>
@@ -227,11 +246,11 @@ export default function Home({ semester, userId, onImport }) {
                       </div>
                       <label className="check">
                         <input type="checkbox" checked={editing.applyAll} onChange={(e) => setEditing({ ...editing, applyAll: e.target.checked })} />
-                        Apply time and sessions to every day where this subject has the same time (room and faculty change only here)
+                        Apply time and sessions to every day where this subject has the same time (subject, day, room and faculty change only here)
                       </label>
                       {editError && <p className="error">{editError}</p>}
                       <div className="row">
-                        <button onClick={saveEdit} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+                        <button onClick={saveEdit} disabled={busy}>{busy ? 'Checking…' : 'Save changes'}</button>
                         <button className="secondary" onClick={() => setEditing(null)} disabled={busy}>Cancel</button>
                       </div>
                     </div>
@@ -242,6 +261,7 @@ export default function Home({ semester, userId, onImport }) {
           )
         })}
       </section>
+      {pending && <SlotChangeModal items={pending.items} deleting={pending.kind === 'delete'} what={pending.what} busy={pending.busy} error={pending.error} onConfirm={confirmChange} onCancel={() => setPending(null)} />}
     </>
   )
 }

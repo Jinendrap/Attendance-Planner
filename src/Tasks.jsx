@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient.js'
 import { nowIST, fmt } from './dateUtils.js'
-import { groupTasks, dueLabel } from './taskLogic.js'
+import { groupTasks, dueLabel, KIND_LABEL, SQL_HINT, timeOf } from './taskLogic.js'
+import TaskModal from './TaskModal.jsx'
 
 const SECTIONS = [
   ['overdue', 'Overdue'], ['today', 'Due today'], ['soon', 'Next 7 days'],
@@ -15,8 +16,10 @@ export default function Tasks({ semester, version, onChanged }) {
   const [msg, setMsg] = useState('')
   const [reload, setReload] = useState(0)
   const [showDone, setShowDone] = useState(false)
-  const [f, setF] = useState({ title: '', subject: '', kind: 'task', due: '' })
-  const today = nowIST().date
+  const [f, setF] = useState({ title: '', subject: '', kind: 'task', due: '', time: '' })
+  const [editTask, setEditTask] = useState(null)
+  const now = nowIST()
+  const today = now.date
 
   useEffect(() => {
     let off = false
@@ -40,9 +43,10 @@ export default function Tasks({ semester, version, onChanged }) {
     if (!title) return
     const r = await supabase.from('tasks').insert({
       semester_id: semester.id, subject_id: f.subject || null, title, kind: f.kind, due_date: f.due || null,
+      ...(f.due && f.time ? { due_time: f.time } : {}),
     })
-    if (r.error) { setMsg('Could not add the task. Check your internet connection.'); return }
-    setF({ ...f, title: '', due: '' }); setMsg(''); refresh()
+    if (r.error) { setMsg(`Could not add it. Check your internet connection. ${SQL_HINT}`); return }
+    setF({ ...f, title: '', due: '', time: '' }); setMsg(''); refresh()
   }
   async function toggle(t) {
     const r = await supabase.from('tasks').update({ done: !t.done, done_at: t.done ? null : new Date().toISOString() }).eq('id', t.id)
@@ -60,7 +64,7 @@ export default function Tasks({ semester, version, onChanged }) {
   if (state === 'missing') return <section className="panel"><p className="error">The Phase 8 tables are missing. Run <strong>phase8_remarks_tasks.sql</strong> in Supabase, then refresh.</p></section>
   if (state === 'error') return <section className="panel"><p className="error">Could not load tasks. Check your internet connection.</p></section>
 
-  const g = groupTasks(tasks, today)
+  const g = groupTasks(tasks, today, now.minutes)
   const Row = ({ t }) => {
     const s = subj(t.subject_id)
     return (
@@ -69,10 +73,11 @@ export default function Tasks({ semester, version, onChanged }) {
         <div className="grow">
           <strong>{t.title}</strong>
           <div className="muted small-text">
-            {s ? `${s.name} · ` : ''}{t.kind === 'assignment' ? 'Assignment' : 'Task'}
-            {t.due_date ? ` · ${fmt(t.due_date, { day: 'numeric', month: 'short' })} · ${t.done ? '' : dueLabel(t.due_date, today)}` : ''}
+            {s ? `${s.name} · ` : ''}{KIND_LABEL[t.kind] || 'Task'}
+            {t.due_date ? ` · ${fmt(t.due_date, { day: 'numeric', month: 'short' })}${timeOf(t) ? ` ${timeOf(t)}` : ''}${t.done ? '' : ` · ${dueLabel(t.due_date, today)}`}` : ''}
           </div>
         </div>
+        <button className="secondary small" onClick={() => setEditTask(t)}>Edit</button>
         <button className="secondary small danger" onClick={() => remove(t)} aria-label="Delete task">✕</button>
       </div>
     )
@@ -94,9 +99,11 @@ export default function Tasks({ semester, version, onChanged }) {
             <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
               <option value="task">Task</option>
               <option value="assignment">Assignment</option>
+              <option value="test">Test</option>
             </select>
           </label>
-          <label>Deadline (optional)<input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
+          <label>Deadline (optional)<input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value, time: e.target.value ? f.time : '' })} /></label>
+          <label>Time (optional)<input type="time" value={f.time} disabled={!f.due} onChange={(e) => setF({ ...f, time: e.target.value })} /></label>
         </div>
         <div className="row"><button disabled={!f.title.trim()} onClick={add}>Add task</button></div>
         {msg && <p className="error">{msg}</p>}
@@ -118,6 +125,7 @@ export default function Tasks({ semester, version, onChanged }) {
           </div>
         )}
       </section>
+      {editTask && <TaskModal task={editTask} subjects={subjects} onClose={() => setEditTask(null)} onChanged={refresh} />}
     </>
   )
 }
