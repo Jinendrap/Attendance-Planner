@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from './supabaseClient.js'
 import { buildDashboard } from './engine.js'
+import { toHours } from './units.js'
 import { nowIST, weekdayOf } from './dateUtils.js'
 import { DAYS, hhmm } from './config.js'
 import { attOf } from './calendarLogic.js'
@@ -70,12 +71,12 @@ export default function ExportPanel({ semester }) {
           downloadCsv(`${slug}-attendance-summary-${stamp}.csv`, toCsv([
             { label: 'Subject', value: (r) => r.name },
             { label: 'Required %', value: (r) => r.required },
-            { label: 'Conducted (marked)', value: (r) => r.T },
-            { label: 'Attended', value: (r) => r.A },
-            { label: 'Missed', value: (r) => r.absent },
+            { label: 'Conducted hours (marked)', value: (r) => toHours(r.T) },
+            { label: 'Attended hours', value: (r) => toHours(r.A) },
+            { label: 'Missed hours', value: (r) => toHours(r.absent) },
             { label: 'Attendance %', value: (r) => (r.pct === null ? '' : r.pct.toFixed(2)) },
             { label: 'Status', value: (r) => ({ safe: 'On track', edge: 'On the limit', below: 'Below required', none: 'No data' })[r.state] },
-            { label: 'Classes still to come', value: (r) => r.remaining },
+            { label: 'Hours still to come', value: (r) => (r.remaining === '' ? '' : toHours(r.remaining)) },
           ], rows))
         }
       } else if (kind === 'absences') {

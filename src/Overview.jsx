@@ -5,6 +5,7 @@ import { buildDashboard } from './engine.js'
 import { nowIST, fmt, toMin, addDays } from './dateUtils.js'
 import { toBlocks, blockState, STATE_LABEL } from './calendarLogic.js'
 import { checkHours } from './hoursLogic.js'
+import { hm } from './units.js'
 import { groupTasks, dueLabel, KIND_LABEL, timeOf } from './taskLogic.js'
 import RemarksPanel from './RemarksPanel.jsx'
 import AttendancePanel from './AttendancePanel.jsx'
@@ -55,7 +56,7 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
           dash: buildDashboard(s.data, all, semester.overall_required_pct, nowIST()),
           blocks: toBlocks(withQueue(todayRows.data)),
           ahead: aheadRows.error ? [] : toBlocks(withQueue(aheadRows.data)),
-          hoursOver: checkHours(s.data, all).reduce((n, r) => n + r.removable.length, 0),
+          hoursOver: checkHours(s.data, all).reduce((n, r) => n + r.removableMin, 0),
           tasks: tasks.error ? null : tasks.data,
           remarks: remarks.error ? null : remarks.data,
         })
@@ -104,7 +105,7 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
               <span className={`fill ${o.state}`} style={{ width: `${o.pct ?? 0}%` }} />
               <span className="req" style={{ left: `${o.required}%` }} />
             </span>
-            <span className="muted">{o.A} of {o.T} classes attended · need {o.required}%</span>
+            <span className="muted">{hm(o.A)} of {hm(o.T)} attended · need {o.required}%</span>
           </span>
         </button>
 
@@ -175,7 +176,7 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
               <h3>Above credit hours</h3>
               <button className="link" onClick={() => onGo('settings', 'timetable')}>Review</button>
             </div>
-            <p className="muted">{hoursOver} scheduled {hoursOver === 1 ? 'class is' : 'classes are'} above your subjects’ credit hours (4 credits = 60 hours). You can remove them in Settings, under Course hours.</p>
+            <p className="muted">{hm(hoursOver)} of scheduled class time is above your subjects’ credit hours (4 credits = 60 hours). You can remove them in Settings, under Course hours.</p>
           </section>
         )}
 

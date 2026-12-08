@@ -3,22 +3,26 @@ import { supabase } from './supabaseClient.js'
 import { fetchAllSessions } from './attendance.js'
 import { simulateLeave } from './engine.js'
 import { attOf } from './calendarLogic.js'
+import { hm } from './units.js'
 import { fmt, nowIST } from './dateUtils.js'
 import { hhmm } from './config.js'
 import { syncHolidays, releaseHolidayRange } from './holidays.js'
+import { planMakeups } from './makeup.js'
+import MakeupModal from './MakeupModal.jsx'
 
 const TYPE_LABEL = { official: 'Official holiday', personal: 'Personal holiday', vacation: 'Vacation' }
-const pct = (p) => (p === null ? '—' : `${Math.round(p * 10) / 10}%`)
+// Cut, never rounded up: 74.96% must not read as 75%.
+const pct = (p) => (p === null ? '—' : `${Math.floor(p * 10) / 10}%`)
 const short = (d) => fmt(d, { day: 'numeric', month: 'short' })
 const classes = (n) => `${n} ${n === 1 ? 'class' : 'classes'}`
 
-// One short line: what to do after the leave.
+// One short line: what to do after the leave. Amounts are real class time (hours and minutes).
 function tip(v) {
-  if (v.kind === 'none') return v.left ? `${classes(v.left)} left, nothing counted yet` : 'Nothing counted yet'
-  if (v.kind === 'recover') return `Attend ${v.need} of the ${v.left} left${v.spare ? ` · ${v.spare} spare` : ' · none spare'}`
-  if (v.kind === 'fail') return v.left === 0 ? 'No classes left to recover' : v.need === null ? `Cannot reach it, even attending all ${v.left}` : `Needs ${v.need}, only ${v.left} left · best ${pct(v.best)}`
-  if (v.kind === 'edge') return v.left === 0 ? 'On the requirement, nothing left' : `Cannot skip any of the ${v.left} left`
-  return v.left === 0 ? 'Above the requirement, nothing left' : `Can skip ${v.spare} of the ${v.left} left`
+  if (v.kind === 'none') return v.left ? `${hm(v.left)} of classes left, nothing counted yet` : 'Nothing counted yet'
+  if (v.kind === 'recover') return `Attend ${hm(v.need)} of the ${hm(v.left)} left${v.spare ? ` · ${hm(v.spare)} spare` : ' · none spare'}`
+  if (v.kind === 'fail') return v.left === 0 ? 'No classes left to recover' : v.need === null ? `Cannot reach it, even attending all ${hm(v.left)}` : `Needs ${hm(v.need)}, only ${hm(v.left)} left · best ${pct(v.best)}`
+  if (v.kind === 'edge') return v.left === 0 ? 'On the requirement, nothing left' : `Cannot skip any of the ${hm(v.left)} left`
+  return v.left === 0 ? 'Above the requirement, nothing left' : `Can skip ${hm(v.spare)} of the ${hm(v.left)} left`
 }
 const TONE = { safe: 'safe', edge: 'edge', recover: 'edge', fail: 'below', none: 'none' }
 const TAG = { safe: 'Safe', edge: 'Tight', recover: 'Recoverable', fail: 'Not recoverable', none: '—' }
@@ -56,7 +60,7 @@ function Row({ name, colour, lost, left, now, after, required, verdict, total, h
       <div className="bar" aria-hidden="true"><i className={tone} style={{ width: `${Math.max(0, Math.min(100, after.pct || 0))}%` }} /><b style={{ left: `${Math.min(100, required)}%` }} /></div>
       <div className="vmeta">
         <span>{pct(now.pct)} → <strong>{pct(after.pct)}</strong> <em>of {required}%</em></span>
-        <span>−{lost} · {left} left</span>
+        <span>−{hm(lost)} · {hm(left)} left</span>
       </div>
       <p className="vadvice">{tip(verdict)}</p>
     </div>
@@ -65,6 +69,7 @@ function Row({ name, colour, lost, left, now, after, required, verdict, total, h
 
 function ResultView({ result, semester, ranges, sessions, subjects, assume, mixed }) {
   const head = headline(result)
+  const pending = result.pending || 0
   const rows = useMemo(() => [...result.rows].sort((a, b) => RANK[a.verdict.kind] - RANK[b.verdict.kind] || b.lost - a.lost), [result])
   const lostByDay = useMemo(() => {
     const names = new Map(subjects.map((s) => [s.id, s]))
@@ -88,15 +93,16 @@ function ResultView({ result, semester, ranges, sessions, subjects, assume, mixe
         <strong>{head.title}</strong>
         {head.body && <span>{head.body}</span>}
       </div>
+      {pending > 0 && <p className="muted small-text">{pending} {pending === 1 ? 'class has' : 'classes have'} already started but {pending === 1 ? 'is' : 'are'} not marked. {pending === 1 ? 'It is' : 'They are'} left out until you mark {pending === 1 ? 'it' : 'them'} in the Pending tab.</p>}
       <div className="vlist">
-        <Row total name={`Overall · ${result.overall.lost} missed`} lost={result.overall.lost} left={result.overall.left} now={result.overall.now} after={result.overall.after} required={semester.overall_required_pct} verdict={result.overall.verdict} />
+        <Row total name={`Overall · ${hm(result.overall.lost)} missed`} lost={result.overall.lost} left={result.overall.left} now={result.overall.now} after={result.overall.after} required={semester.overall_required_pct} verdict={result.overall.verdict} />
         {rows.map((r) => (
           <Row key={r.subject.id} name={r.subject.name} colour={r.subject.colour} lost={r.lost} left={r.left} now={r.now} after={r.after} required={r.subject.required_pct} verdict={r.verdict} hours={r.hours} />
         ))}
       </div>
       {lostByDay.length > 0 && (
         <details className="more">
-          <summary>Classes you would miss ({result.overall.lost})</summary>
+          <summary>Classes you would miss ({hm(result.overall.lost)})</summary>
           {lostByDay.map(([d, list]) => (
             <p key={d} className="daylost"><strong>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</strong><br />{list.map((e) => `${e.name} ${e.start}–${e.end}${e.n > 1 ? ` ×${e.n}` : ''}`).join(' · ')}</p>
           ))}
@@ -105,14 +111,14 @@ function ResultView({ result, semester, ranges, sessions, subjects, assume, mixe
       <details className="more">
         <summary>How this is worked out</summary>
         <p className="muted small-text">
-          Bar = attendance after the leave, the line is the requirement. “Left” is the number of unmarked classes you can still attend once the leave starts.
+          Bar = attendance after the leave, the line is the requirement. Everything is counted in real class time, so a 90-minute class is 1 h 30 min. “Left” is the unmarked class time you can still attend once the leave starts.
           Holidays, cancelled classes and classes above each subject’s course hours (credits × 15) are not counted.
           {!assume && ' Unmarked classes before the leave are included, because you chose not to assume them.'}
           {mixed && ' Plans with different “assume” settings are treated as not assuming.'}
         </p>
         {rows.filter((r) => r.hours.ignored > 0 || r.hours.missing > 0).map((r) => (
           <p key={r.subject.id} className="muted small-text">
-            <strong>{r.subject.name}:</strong>{r.hours.ignored > 0 ? ` ${classes(r.hours.ignored)} above the ${r.hours.allowed}-hour limit ignored.` : ''}{r.hours.missing > 0 ? ` ${r.hours.missing} of ${r.hours.allowed} course hours not in the calendar.` : ''}
+            <strong>{r.subject.name}:</strong>{r.hours.ignored > 0 ? ` ${classes(r.hours.ignored)} above the ${r.hours.allowed}-hour limit ignored.` : ''}{r.hours.missing > 0 ? ` ${hm(r.hours.missing)} of the ${r.hours.allowed} course hours is not in the calendar.` : ''}
           </p>
         ))}
       </details>
@@ -136,6 +142,7 @@ export default function LeavePlanner({ semester, userId, version }) {
   const [h, setH] = useState({ name: '', type: 'official', from: '', to: '' })
   const [msg, setMsg] = useState('')
   const [picked, setPicked] = useState([])
+  const [makeup, setMakeup] = useState(null) // { plan, busy, error } while the make-up window is open
 
   useEffect(() => {
     let off = false
@@ -195,13 +202,39 @@ export default function LeavePlanner({ semester, userId, version }) {
     if (r.error) { setMsg('Could not save the holiday.'); return }
     await syncHolidays(semester.id)
     setH({ name: '', type: 'official', from: '', to: '' }); setMsg('Holiday added. Classes on those dates no longer count.'); setReload(reload + 1)
+    await proposeMakeups()
+  }
+  // Works out which classes lost to holidays should be added again at the end, and asks first.
+  async function proposeMakeups(quiet = false) {
+    try {
+      const [all, sl, hol] = await Promise.all([
+        fetchAllSessions(semester.id),
+        supabase.from('timetable_slots').select('*').eq('semester_id', semester.id),
+        supabase.from('holidays').select('start_date, end_date').eq('semester_id', semester.id),
+      ])
+      if (sl.error || hol.error) throw new Error('load')
+      const plan = planMakeups({ subjects, slots: sl.data, sessions: all, holidays: hol.data, today: nowIST().date, semesterEnd: semester.end_date })
+      if (!plan.items.length) { if (!quiet) setMsg('No make-up classes are needed. Every subject is at or above its credit hours.'); return }
+      setMakeup({ plan, busy: false, error: '' })
+    } catch {
+      setMsg('Could not work out the make-up classes. Check your internet connection and try again.')
+    }
+  }
+  async function confirmMakeups() {
+    setMakeup({ ...makeup, busy: true, error: '' })
+    const rows = makeup.plan.inserts
+    for (let i = 0; i < rows.length; i += 200) {
+      const r = await supabase.from('sessions').insert(rows.slice(i, i + 200))
+      if (r.error) { setMakeup({ ...makeup, busy: false, error: 'Could not add the classes. Some may have been added: check the Calendar, then try again.' }); setReload((n) => n + 1); return }
+    }
+    setMakeup(null); setMsg(`Added ${rows.length} make-up ${rows.length === 1 ? 'session' : 'sessions'} at the end.`); setReload((n) => n + 1)
   }
   async function deleteHoliday(x) {
     if (!window.confirm(`Delete "${x.name}"? Classes on those dates will count again.`)) return
     const r = await supabase.from('holidays').delete().eq('id', x.id)
     if (r.error) { setMsg('Could not delete the holiday.'); return }
     await releaseHolidayRange(semester.id, x.start_date, x.end_date)
-    setMsg('Holiday deleted.'); setReload(reload + 1)
+    setMsg('Holiday deleted. If classes came back above a subject’s credit hours, remove the extras in Settings under Course hours.'); setReload(reload + 1)
   }
 
   if (error) return <section className="panel"><p className="error">{error}</p></section>
@@ -254,7 +287,7 @@ export default function LeavePlanner({ semester, userId, version }) {
                 <div key={p.id} className={`plan${on ? ' on' : ''}`}>
                   <label className="plantop">
                     <input type="checkbox" checked={on} onChange={() => toggle(p.id)} />
-                    <span className="grow"><strong>{p.name}</strong><span className="muted small-text">{short(p.from_date)} – {short(p.to_date)} · {p.res.overall.lost} missed · {pct(p.res.overall.after.pct)} overall{bad ? ` · ${bad} below` : ''}</span></span>
+                    <span className="grow"><strong>{p.name}</strong><span className="muted small-text">{short(p.from_date)} – {short(p.to_date)} · {hm(p.res.overall.lost)} missed · {pct(p.res.overall.after.pct)} overall{bad ? ` · ${bad} below` : ''}</span></span>
                     <span className={`pill ${stuck ? 'below' : bad || v.kind === 'recover' ? 'edge' : 'safe'}`}>{stuck ? 'Not recoverable' : bad || v.kind === 'recover' ? 'Recoverable' : 'Safe'}</span>
                   </label>
                   <div className="plantools">
@@ -298,8 +331,12 @@ export default function LeavePlanner({ semester, userId, version }) {
             <button className="secondary small danger" onClick={() => deleteHoliday(x)}>Delete</button>
           </div>
         ))}
-        <p className="muted">To cancel a single class, open it in the Calendar and tap “Mark as cancelled”.</p>
+        <div className="row">
+          <button className="secondary" onClick={() => proposeMakeups(false)} disabled={missingTables}>Add make-up classes</button>
+        </div>
+        <p className="muted">After a holiday, the lost class time can be added again at the end, up to each subject’s credit hours. You are asked before anything is added. To cancel a single class, open it in the Calendar and tap “Mark as cancelled”.</p>
       </section>
+      {makeup && <MakeupModal plan={makeup.plan} semesterEnd={semester.end_date} busy={makeup.busy} error={makeup.error} onConfirm={confirmMakeups} onCancel={() => setMakeup(null)} />}
     </>
   )
 }

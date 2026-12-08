@@ -25,7 +25,7 @@ export function moveDate(date, weekday) {
   return addDays(mondayOf(date), (weekday + 6) % 7)
 }
 
-function partTimes(start, end, n, i) {
+export function partTimes(start, end, n, i) {
   const s = toMin(start)
   const len = (toMin(end) - s) / n
   return {

@@ -31,9 +31,10 @@ Anyone can sign in with Google and gets their own private planner.
 - Leave simulator that uses the real classes on the chosen dates, says whether enough classes are left to recover, and can combine several saved plans
 - Class remarks (written any time, opened with a Remarks button), tasks, assignments and tests with an optional due time, shown on the calendar; CSV export
 - Experiential classes: a switch per class or per session; they count as Present automatically
-- Course hours: credits per subject (4 credits = 60 hours) and a one-tap clean-up of classes above the limit
+- Course hours: credits per subject (4 credits = 60 hours) and a one-tap clean-up of classes above the limit. Attendance, hours and leave planning are all counted in real class time (a 90-minute class is 1 h 30 min)
 - Installable on Android as an app, works offline for reading, class reminders
 - Changing or deleting a weekly class asks whether to change future classes only or past classes too, shows what will happen first, and adjusts attendance and hours
+- Holidays cancel classes; the lost class time can be added again at the end (asked first, never above a subject's credit hours)
 - Light and dark theme
 - A fidget ID card: tap the small ID button in the header to play with it (close with Close, Esc or a tap outside)
 - Each person has their own data and can delete their account from Settings

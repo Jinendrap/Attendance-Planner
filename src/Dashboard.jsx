@@ -4,18 +4,20 @@ import { fetchAllSessions } from './attendance.js'
 import { buildDashboard } from './engine.js'
 import { nowIST } from './dateUtils.js'
 import Absentees from './Absentees.jsx'
+import { hm, hmShort } from './units.js'
 
 const fmtPct = (p) => (p === null ? '—' : `${p.toFixed(2)}%`)
 
-function advice(r, noun) {
+// Everything is counted in real class time, so advice is given in hours and minutes.
+function advice(r) {
   if (r.state === 'none') return 'No classes marked yet.'
   if (r.state === 'below') {
     return r.mustAttend === null
       ? `Cannot reach ${r.required}% any more.`
-      : `Attend the next ${r.mustAttend} ${noun}${r.mustAttend === 1 ? '' : 'es'} in a row to reach ${r.required}%.`
+      : `Attend the next ${hm(r.mustAttend)} of classes in a row to reach ${r.required}%.`
   }
-  if (r.state === 'edge') return `Right on the limit. You cannot miss any more ${noun}es.`
-  return `You can miss ${r.canMiss} more ${noun}${r.canMiss === 1 ? '' : 'es'} and stay at ${r.required}% or above.`
+  if (r.state === 'edge') return 'Right on the limit. You cannot miss any more class time.'
+  return `You can miss ${hm(r.canMiss)} more and stay at ${r.required}% or above.`
 }
 
 function Bar({ r }) {
@@ -66,8 +68,8 @@ export default function Dashboard({ semester, version }) {
         <div className={`bigpct ${o.state}`} style={{ color: '#fff' }}>{fmtPct(o.pct)}</div>
         <div style={{ width: '100%' }}>
           <Bar r={o} />
-          <p className="muted" style={{ margin: '4px 0' }}>{o.A} attended of {o.T} classes marked · required {o.required}%</p>
-          <p style={{ margin: '4px 0' }}><strong>{advice(o, 'class')}</strong></p>
+          <p className="muted" style={{ margin: '4px 0' }}>{hm(o.A)} attended of {hm(o.T)} marked · required {o.required}%</p>
+          <p style={{ margin: '4px 0' }}><strong>{advice(o)}</strong></p>
           {data.pending > 0 && <p className="muted" style={{ margin: '4px 0' }}>{data.pending} started {data.pending === 1 ? 'class is' : 'classes are'} not marked yet and not counted. Mark them in the Pending tab.</p>}
         </div>
       </section>
@@ -80,17 +82,17 @@ export default function Dashboard({ semester, version }) {
                 <span className="nm">{r.subject.name}</span>
                 <span className={`pct bigpct ${r.state}`} style={{ fontSize: '1.5rem' }}>{fmtPct(r.pct)}</span>
                 <span className="plus" aria-hidden="true">+</span>
-                <span className="acc-sub">{STATE_TEXT[r.state]} · {advice(r, 'class')}</span>
+                <span className="acc-sub">{STATE_TEXT[r.state]} · {advice(r)}</span>
               </button>
               <Bar r={r} />
               <div className="acc-panel" id={`acc-${r.subject.id}`} role="region" aria-hidden={!isOpen}>
                 <div className="acc-clip">
                   <div className="acc-body">
                     <div className="stats">
-                      <div><span className="big">{r.T}</span><span className="muted">conducted</span></div>
-                      <div><span className="big">{r.A}</span><span className="muted">attended</span></div>
-                      <div><span className="big">{r.absent}</span><span className="muted">missed</span></div>
-                      <div><span className="big">{r.remaining}</span><span className="muted">still to come</span></div>
+                      <div><span className="big">{hmShort(r.T)}</span><span className="muted">conducted</span></div>
+                      <div><span className="big">{hmShort(r.A)}</span><span className="muted">attended</span></div>
+                      <div><span className="big">{hmShort(r.absent)}</span><span className="muted">missed</span></div>
+                      <div><span className="big">{hmShort(r.remaining)}</span><span className="muted">still to come</span></div>
                     </div>
                     <p className="muted">Required {r.required}% · <span className={`pill ${r.state}`}>{STATE_TEXT[r.state]}</span></p>
                   </div>
