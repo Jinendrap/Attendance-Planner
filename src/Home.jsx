@@ -19,7 +19,7 @@ export default function Home({ semester, userId, onImport }) {
   const [editing, setEditing] = useState(null)
   const [busy, setBusy] = useState(false)
   const [editError, setEditError] = useState('')
-  const [adding, setAdding] = useState(null) // 'subject' | 'class' | null
+  const [adding, setAdding] = useState(null)
   const [pending, setPending] = useState(null) // a timetable change waiting for the "which classes?" answer
 
   useEffect(() => {
@@ -84,7 +84,6 @@ export default function Home({ semester, userId, onImport }) {
     setEditing({ id: x.id, subjectId: x.subject_id, weekday: x.weekday, start: hhmm(x.start_time), end: hhmm(x.end_time), sessions: x.sessions_per_class, room: x.room, faculty: x.faculty, applyAll: true })
   }
 
-  // Step 1: check the form and load the affected classes, then ask which classes to change.
   async function saveEdit() {
     const f = editing
     const slot = slots.find((x) => x.id === f.id)
@@ -124,7 +123,6 @@ export default function Home({ semester, userId, onImport }) {
     setBusy(false)
   }
 
-  // Step 2: after the answer, change the weekly class and its dated sessions.
   async function confirmChange(plans) {
     const p = pending
     setPending({ ...p, busy: true, error: '' })

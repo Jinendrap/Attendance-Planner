@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { supabase } from './supabaseClient.js'
 
-// Settings: permanently delete the account and every piece of data in it.
 export default function DeleteAccount({ onDeleted }) {
   const [open, setOpen] = useState(false)
   const [word, setWord] = useState('')

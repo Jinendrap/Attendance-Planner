@@ -4,7 +4,6 @@ import {
   isInstalled, promptInstall, pushSupported,
 } from './pwa.js'
 
-// Install button, plus one small switch for class reminders.
 export default function PhoneSetup({ userId }) {
   const [push, setPush] = useState('loading')
   const [canInstall, setCanInstall] = useState(canPromptInstall())

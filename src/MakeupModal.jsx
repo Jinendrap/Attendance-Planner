@@ -4,7 +4,6 @@ import { fmt } from './dateUtils.js'
 import { hm } from './units.js'
 import useBackClose from './useBack.js'
 
-// Shows the make-up classes planned after a holiday and asks before adding them.
 export default function MakeupModal({ plan, semesterEnd, busy, error, onConfirm, onCancel }) {
   useBackClose(true, onCancel)
   useEffect(() => {

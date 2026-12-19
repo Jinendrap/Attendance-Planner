@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 // ---- Light / dark theme (remembered on this device) ----
@@ -23,8 +23,7 @@ export function useTheme() {
   // The whole page cross-fades to the other theme (browsers without View Transitions just switch).
   const toggle = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
-    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (document.startViewTransition && !calm) {
+    if (document.startViewTransition && document.documentElement.dataset.motion !== 'off') {
       document.startViewTransition(() => {
         document.documentElement.dataset.theme = next
         flushSync(() => setTheme(next))
@@ -34,7 +33,106 @@ export function useTheme() {
   return [theme, toggle]
 }
 
-// Text that "rolls" up on hover (only on devices with a mouse).
+// ---- Motion: Medium, A lot or Off (remembered on this device; starts Off if the system asks for reduced motion) ----
+const MOTION_KEY = 'cap_motion'
+export const MOTIONS = [['medium', 'Medium'], ['lot', 'A lot'], ['off', 'Off']]
+
+function initialMotion() {
+  try {
+    const saved = localStorage.getItem(MOTION_KEY)
+    if (MOTIONS.some(([id]) => id === saved)) return saved
+  } catch { /* ignore */ }
+  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'medium'
+}
+
+export function useMotion() {
+  const [motion, setMotion] = useState(initialMotion)
+  useEffect(() => { document.documentElement.dataset.motion = motion }, [motion])
+  const cycle = () => setMotion((cur) => {
+    const next = MOTIONS[(MOTIONS.findIndex(([id]) => id === cur) + 1) % MOTIONS.length][0]
+    try { localStorage.setItem(MOTION_KEY, next) } catch { /* ignore */ }
+    return next
+  })
+  return [motion, cycle]
+}
+
+const CARD_STATS_KEY = 'cap_card_stats'
+
+// Off by default: the ID card can be on a screen that other people see.
+export function useCardStats() {
+  const [on, setOn] = useState(() => { try { return localStorage.getItem(CARD_STATS_KEY) === '1' } catch { return false } })
+  const toggle = () => setOn((cur) => {
+    try { localStorage.setItem(CARD_STATS_KEY, cur ? '0' : '1') } catch { /* ignore */ }
+    return !cur
+  })
+  return [on, toggle]
+}
+
+// A quick wave of colour from the tap point on the Present / Absent buttons.
+export function useTapWave() {
+  useEffect(() => {
+    const onDown = (e) => {
+      const b = e.target.closest?.('.choice, .cs-act')
+      if (!b || b.disabled || b.classList.contains('on') || document.documentElement.dataset.motion === 'off') return
+      const r = b.getBoundingClientRect()
+      const x = e.clientX - r.left
+      const y = e.clientY - r.top
+      b.style.setProperty('--wx', `${x}px`)
+      b.style.setProperty('--wy', `${y}px`)
+      b.style.setProperty('--ws', String(Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y)) / 5))
+      delete b.dataset.wave
+      void b.offsetWidth
+      b.dataset.wave = '1'
+      b.addEventListener('animationend', () => { delete b.dataset.wave }, { once: true })
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [])
+}
+
+// The sticky header gets smaller and more see-through as the page scrolls (0 at the top, 1 after 90px).
+export function useHeaderShrink(ref) {
+  useEffect(() => {
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const el = ref.current
+      if (!el) return
+      const off = document.documentElement.dataset.motion === 'off'
+      el.style.setProperty('--hp', off ? '0' : String(Math.min(1, Math.max(0, window.scrollY / 90)).toFixed(3)))
+    }
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame) }
+  }, [ref])
+}
+
+export function Eyes() {
+  const ref = useRef(null)
+  useEffect(() => {
+    const look = (e) => {
+      if (e.pointerType !== 'mouse' || !ref.current) return
+      ref.current.querySelectorAll('.eye').forEach((eye) => {
+        const r = eye.getBoundingClientRect()
+        const dx = e.clientX - (r.left + r.width / 2)
+        const dy = e.clientY - (r.top + r.height / 2)
+        const d = Math.hypot(dx, dy) || 1
+        const reach = Math.min(3.5, d / 18)
+        eye.firstChild.style.transform = `translate(${(dx / d) * reach}px, ${(dy / d) * reach}px)`
+      })
+    }
+    window.addEventListener('pointermove', look)
+    return () => window.removeEventListener('pointermove', look)
+  }, [])
+  return (
+    <span className="eyes" ref={ref} aria-hidden="true">
+      <span className="eye"><i /></span>
+      <span className="eye"><i /></span>
+    </span>
+  )
+}
+
 export function Roll({ children }) {
   const t = String(children)
   return <span className="roll" data-t={t}><span>{t}</span></span>
@@ -69,7 +167,6 @@ export function ThemeToggle({ theme, onToggle }) {
   )
 }
 
-// Small button in the header that opens the fidget ID card.
 export function FidgetButton({ onClick }) {
   return (
     <button className="iconbtn ghost fidgetbtn" onClick={onClick} aria-label="Play with the ID card" title="Play with the ID card">
@@ -98,11 +195,23 @@ function Icon({ name }) {
 
 const QUICK = [['overview', 'Overview'], ['calendar', 'Calendar'], ['attendance', 'Attendance'], ['tasks', 'Tasks']]
 
-// Fixed bar at the bottom of the phone screen.
 export function BottomNav({ view, onGo, onMore, pendingCount }) {
   const inQuick = QUICK.some(([id]) => id === view)
+  const nav = useRef(null)
+  const [pill, setPill] = useState(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const on = nav.current?.querySelector('button.on')
+      if (on) setPill({ x: on.offsetLeft, w: on.offsetWidth })
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(nav.current)
+    return () => ro.disconnect()
+  }, [view])
   return (
-    <nav className="bnav" aria-label="Main">
+    <nav className="bnav" aria-label="Main" ref={nav}>
+      {pill && <i className="bnav-pill" aria-hidden="true" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />}
       {QUICK.map(([id, label]) => (
         <button key={id} className={view === id ? 'on' : ''} onClick={() => onGo(id)} aria-current={view === id ? 'page' : undefined}>
           <Icon name={id} />{label}
@@ -116,7 +225,6 @@ export function BottomNav({ view, onGo, onMore, pendingCount }) {
   )
 }
 
-// Full-screen menu with every tab.
 export function NavMenu({ items, view, onGo, onClose }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }

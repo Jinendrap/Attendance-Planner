@@ -5,7 +5,6 @@ import { checkHours } from './hoursLogic.js'
 import { fmt } from './dateUtils.js'
 import { hm } from './units.js'
 
-// "Course hours": checks every subject against its credits (4 credits = 60 hours) and can remove the extra classes above the limit.
 export default function HoursPanel({ semester, subjects, version, onChanged }) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')

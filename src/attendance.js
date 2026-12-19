@@ -72,6 +72,31 @@ export async function markSessions(userId, marks) {
   }
 }
 
+export const describeMarks = (marks) => {
+  const m = marks[0]
+  const n = marks.length > 1 ? ` (${marks.length} sessions)` : ''
+  if (typeof m.experiential === 'boolean') return `Experiential ${m.experiential ? 'on' : 'off'}${n}`
+  return (m.status ? `Marked ${m.status === 'present' ? 'Present' : 'Absent'}` : 'Mark cleared') + n
+}
+
+// What these sessions look like right now, so an undo can put it back exactly. null if it cannot be read.
+export async function snapshotMarks(marks) {
+  const ids = [...new Set(marks.map((m) => m.sessionId))]
+  try {
+    const { data, error } = await supabase.from('sessions').select('id, experiential, attendance(status, reason)').in('id', ids)
+    if (error) return null
+    return withQueue(data).map((r) => {
+      const att = Array.isArray(r.attendance) ? r.attendance[0] : r.attendance
+      return { sessionId: r.id, experiential: Boolean(r.experiential), status: att?.status || null, reason: att?.reason || null }
+    })
+  } catch { return null }
+}
+
+export async function restoreMarks(userId, before, touchedExperiential) {
+  if (touchedExperiential) await markSessions(userId, before.map((b) => ({ sessionId: b.sessionId, experiential: b.experiential })))
+  await markSessions(userId, before.map((b) => ({ sessionId: b.sessionId, status: b.status, reason: b.reason })))
+}
+
 export async function flushQueue(userId) {
   const q = readQueue()
   if (!q.length) return 0
@@ -83,7 +108,6 @@ export async function flushQueue(userId) {
   } catch { return 0 }
 }
 
-// Classes that have started but have no Present/Absent mark yet.
 export async function fetchPending(semesterId, now) {
   const { data, error } = await supabase.from('sessions')
     .select('*, subjects(name, colour), attendance(status, reason)')
@@ -93,7 +117,6 @@ export async function fetchPending(semesterId, now) {
   return withQueue(data).filter((r) => hasStarted(r, now) && !attOf(r))
 }
 
-// Every session of the semester with its attendance mark (read in pages of 1000).
 export async function fetchAllSessions(semesterId) {
   const out = []
   for (let from = 0; ; from += 1000) {

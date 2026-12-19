@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { supabase } from './supabaseClient.js'
 
-// The profile form. Used for the first-time questions and again in Settings.
 export default function ProfilePanel({ profile, defaults, userId, first, onSaved }) {
   const start = profile || defaults
   const [f, setF] = useState({

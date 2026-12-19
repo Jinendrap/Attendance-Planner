@@ -4,7 +4,6 @@ import { nowIST } from './dateUtils.js'
 import { planSlotChange, planSlotDelete, combine, describe } from './slotChange.js'
 import useBackClose from './useBack.js'
 
-// Asks whether a timetable change (or delete) should also reach past classes, and shows what it would do first.
 // items: [{ slot, rows, vals }] (vals is null when deleting).
 export default function SlotChangeModal({ items, deleting, what, busy, error, onConfirm, onCancel }) {
   const [mode, setMode] = useState('future')

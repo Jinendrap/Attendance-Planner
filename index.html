@@ -20,6 +20,11 @@
         document.documentElement.dataset.theme = t;
         document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'dark' ? '#0b0b0c' : '#e5e4e2');
       } catch (e) {}
+      try {
+        var m = localStorage.getItem('cap_motion');
+        if (m !== 'medium' && m !== 'lot' && m !== 'off') m = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'medium';
+        document.documentElement.dataset.motion = m;
+      } catch (e) {}
     </script>
     <title>College Attendance Planner</title>
   </head>

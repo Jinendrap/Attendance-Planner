@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, isConfigured } from './supabaseClient.js'
 import { SEMESTER, CALENDAR_NAME } from './config.js'
 import ImportScreen from './ImportScreen.jsx'
@@ -17,8 +17,15 @@ import GettingStarted from './GettingStarted.jsx'
 import { clearOfflineData, onSwMessage, syncPush } from './pwa.js'
 import { nowIST } from './dateUtils.js'
 import { attOf, toBlocks } from './calendarLogic.js'
-import { BottomNav, FidgetButton, LiveClock, NavMenu, Roll, ThemeToggle, useTheme } from './Shell.jsx'
-import { fetchPending, flushQueue, markSessions, withQueue } from './attendance.js'
+import { BottomNav, Eyes, FidgetButton, LiveClock, NavMenu, Roll, ThemeToggle, useCardStats, useHeaderShrink, useMotion, useTapWave, useTheme } from './Shell.jsx'
+import { describeMarks, fetchPending, flushQueue, markSessions, restoreMarks, snapshotMarks, withQueue } from './attendance.js'
+import useSwipe from './useSwipe.js'
+import { loadCardStats } from './cardStats.js'
+
+const SWIPE_TABS = ['overview', 'calendar', 'attendance', 'tasks']
+const SHORTCUT_VIEWS = ['overview', 'pending']
+
+const TabArea = ({ swipe, children }) => (swipe ? <div className="tabswipe" {...swipe}>{children}</div> : children)
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -26,7 +33,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [semester, setSemester] = useState(null)
   const [view, setView] = useState('overview')
-  const [settingsPage, setSettingsPage] = useState(null) // which Settings page is open (null = the list)
+  const [settingsPage, setSettingsPage] = useState(null)
   const [homeKey, setHomeKey] = useState(0)
   const [pending, setPending] = useState([])
   const [notice, setNotice] = useState('')
@@ -39,6 +46,15 @@ export default function App() {
   const [hasSubjects, setHasSubjects] = useState(null) // null = not known yet
   const [profile, setProfile] = useState(undefined) // undefined = loading, null = first sign-in, object = ready
   const [theme, toggleTheme] = useTheme()
+  const [motion, cycleMotion] = useMotion()
+  const [cardStats, toggleCardStats] = useCardStats()
+  const topbar = useRef(null)
+  useTapWave()
+  useHeaderShrink(topbar)
+  const [cardData, setCardData] = useState(null) // undefined = loading, false = could not load
+  const [undo, setUndo] = useState(null) // { text, before, touchedExperiential } for 6 seconds after a mark
+  const [undoTick, setUndoTick] = useState(0)
+  const undoTimer = useRef(null)
   const [intro, setIntro] = useState(() => { try { return !sessionStorage.getItem('cap_intro') } catch { return true } })
   useBackClose(menuOpen, () => setMenuOpen(false))
   useBackClose(fidget, () => setFidget(false))
@@ -51,7 +67,13 @@ export default function App() {
     if (query.get('error_description') || params.get('error_description')) {
       setError('Sign-in was not allowed for this Google account.')
     }
-    window.history.replaceState({ view: 'overview' }, '')
+    const dest = query.get('go')
+    if (dest) query.delete('go')
+    window.history.replaceState({ view: 'overview' }, '', dest ? window.location.pathname + (query.toString() ? `?${query}` : '') : undefined)
+    if (SHORTCUT_VIEWS.includes(dest) && dest !== 'overview') {
+      window.history.pushState({ view: dest }, '')
+      setView(dest)
+    }
     try {
       if (localStorage.getItem('cap_next') === 'import') {
         window.history.pushState({ view: 'import' }, '')
@@ -64,7 +86,6 @@ export default function App() {
     return () => listener.subscription.unsubscribe()
   }, [])
 
-  // Online / offline banner.
   useEffect(() => {
     const on = () => setOnline(true)
     const off = () => setOnline(false)
@@ -73,7 +94,6 @@ export default function App() {
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
   }, [])
 
-  // Enter saves: in a text box, press Enter to use the main button of the same form (Ctrl+Enter in a multi-line note).
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== 'Enter' || e.isComposing || e.defaultPrevented) return
@@ -96,7 +116,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Back / forward buttons move between screens instead of leaving the app.
   useEffect(() => {
     const onPop = (e) => { const v = e.state && e.state.view; if (v) { setView(v); setSettingsPage(e.state.page || null) } }
     window.addEventListener('popstate', onPop)
@@ -117,12 +136,20 @@ export default function App() {
       if (m.type === 'mark' && Array.isArray(m.ids) && m.ids.every(isId) && (m.status === 'present' || m.status === 'absent')) {
         setMarkJob({ ids: m.ids, status: m.status, label: m.label || '' })
       }
+      if (m.type === 'go' && m.view === 'pending') go('pending')
     })
   }, [])
 
   useEffect(() => { if (userId) syncPush(userId) }, [userId])
 
-  // Load this user's profile (name, college, semester, ID photo).
+  useEffect(() => {
+    if (!fidget || !cardStats || !semester) return undefined
+    let off = false
+    setCardData(undefined)
+    loadCardStats(semester).then((d) => { if (!off) setCardData(d) }).catch(() => { if (!off) setCardData(false) })
+    return () => { off = true }
+  }, [fidget, cardStats, semester])
+
   useEffect(() => {
     if (!userId) { setProfile(undefined); return }
     let cancelled = false
@@ -173,7 +200,6 @@ export default function App() {
     return () => { cancelled = true }
   }, [userId, semName, semStart, semEnd])
 
-  // Does this person have any subjects yet? If not, show a short "getting started" card.
   useEffect(() => {
     if (!semester) { setHasSubjects(null); return }
     let cancelled = false
@@ -191,7 +217,6 @@ export default function App() {
     }
   }, [semester])
 
-  // Send any marks saved while offline, then refresh the pending list every minute.
   useEffect(() => {
     if (!semester || !userId) return
     const sync = async () => {
@@ -205,9 +230,34 @@ export default function App() {
     return () => { window.removeEventListener('online', sync); clearInterval(t) }
   }, [semester, userId, refreshPending])
 
+  useEffect(() => () => clearTimeout(undoTimer.current), [])
+
+  const offerUndo = (text, before, touchedExperiential) => {
+    clearTimeout(undoTimer.current)
+    setUndo({ text, before, touchedExperiential })
+    undoTimer.current = setTimeout(() => setUndo(null), 6000)
+  }
+
+  const undoLast = async () => {
+    const u = undo
+    clearTimeout(undoTimer.current)
+    setUndo(null)
+    try {
+      await restoreMarks(userId, u.before, u.touchedExperiential)
+    } catch {
+      setNotice('Could not undo that. Please mark it again.')
+      return
+    }
+    await refreshPending()
+    setMarksVersion((v) => v + 1)
+    setUndoTick((t) => t + 1)
+  }
+
   const handleMark = async (marks) => {
+    const before = await snapshotMarks(marks)
     const r = await markSessions(userId, marks)
     setNotice(r.queued ? 'No internet: saved on this phone and will sync automatically.' : '')
+    if (before) offerUndo(describeMarks(marks), before, marks.some((m) => typeof m.experiential === 'boolean'))
     await refreshPending()
     setMarksVersion((v) => v + 1)
     return r
@@ -219,11 +269,13 @@ export default function App() {
     setMarkJob(null)
     ;(async () => {
       try {
-        const r = await markSessions(userId, job.ids.map((id) => ({ sessionId: id, status: job.status, reason: null })))
-        setNotice(r.queued
-          ? 'No internet: saved on this phone and will sync automatically.'
-          : `${job.label || 'Class'} marked ${job.status === 'present' ? 'Present' : 'Absent'}.`)
-        if (!r.queued) setTimeout(() => setNotice(''), 6000)
+        const marks = job.ids.map((id) => ({ sessionId: id, status: job.status, reason: null }))
+        const before = await snapshotMarks(marks)
+        const r = await markSessions(userId, marks)
+        const text = `${job.label || 'Class'} marked ${job.status === 'present' ? 'Present' : 'Absent'}`
+        if (r.queued) setNotice('No internet: saved on this phone and will sync automatically.')
+        else if (before) offerUndo(text, before, false)
+        else { setNotice(`${text}.`); setTimeout(() => setNotice(''), 6000) }
         await refreshPending()
         setMarksVersion((v) => v + 1)
         setHomeKey((k) => k + 1)
@@ -259,7 +311,6 @@ export default function App() {
     { id: 'pending', label: 'Pending', badge: pendingCount || '' },
     { id: 'settings', label: 'Settings' },
   ]
-  // Go to a screen and remember it in the browser history, so Back returns here.
   const go = (v, page = null) => {
     setMenuOpen(false)
     const st = window.history.state
@@ -271,6 +322,11 @@ export default function App() {
     setSettingsPage(page)
     window.scrollTo(0, 0)
   }
+  const stepTab = (dir) => {
+    const i = SWIPE_TABS.indexOf(view)
+    if (i >= 0 && SWIPE_TABS[i + dir]) go(SWIPE_TABS[i + dir])
+  }
+  const tabSwipe = useSwipe({ onLeft: () => stepTab(1), onRight: () => stepTab(-1) })
   const endIntro = () => { try { sessionStorage.setItem('cap_intro', '1') } catch { /* ignore */ } setIntro(false) }
 
   if (!isConfigured) {
@@ -306,9 +362,10 @@ export default function App() {
 
   return (
     <div className={`page ${semester && view !== 'import' ? 'has-bnav' : ''}`}>
-      <header className="topbar">
+      <header className="topbar" ref={topbar}>
         <button className="logohome" onClick={() => go('overview')} aria-label="Go to Overview" title="Overview"><Logo size={32} /></button>
         <strong className="brand" onClick={() => go('overview')} style={{ cursor: 'pointer' }}><span className="brand-long">College Attendance Planner</span><span className="brand-short">Attendance</span></strong>
+        {motion !== 'off' && <Eyes />}
         <LiveClock />
         <FidgetButton onClick={() => setFidget(true)} />
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -336,19 +393,27 @@ export default function App() {
           </nav>
           {notice && <p className="notice">{notice}</p>}
           {hasSubjects === false && ['overview', 'calendar', 'attendance'].includes(view) && <GettingStarted onImport={() => go('import')} onManual={() => go('settings', 'timetable')} />}
+          <TabArea key={view} swipe={SWIPE_TABS.includes(view) ? tabSwipe : null}>
           {view === 'overview' && <Overview semester={semester} version={marksVersion + homeKey} pendingCount={pendingCount} onGo={go} onMark={handleMark} />}
           {view === 'tasks' && <Tasks semester={semester} version={homeKey} />}
-          {view === 'calendar' && <CalendarView key={homeKey} semester={semester} onMark={handleMark} />}
+          {view === 'calendar' && <CalendarView key={homeKey} semester={semester} onMark={handleMark} refresh={undoTick} />}
           {view === 'attendance' && <Dashboard semester={semester} version={marksVersion + homeKey} />}
           {view === 'leave' && <LeavePlanner semester={semester} userId={userId} version={marksVersion + homeKey} />}
           {view === 'pending' && <PendingView rows={pending} onMark={handleMark} />}
-          {view === 'settings' && <Settings email={session.user.email} userId={userId} semester={semester} profile={profile} onProfile={setProfile} homeKey={homeKey} onSignOut={signOut} onDeleted={afterDelete} onImport={() => go('import')} page={settingsPage} onPage={(p) => go('settings', p)} />}
+          {view === 'settings' && <Settings email={session.user.email} userId={userId} semester={semester} profile={profile} onProfile={setProfile} homeKey={homeKey} onSignOut={signOut} onDeleted={afterDelete} onImport={() => go('import')} page={settingsPage} onPage={(p) => go('settings', p)} motion={motion} onMotion={cycleMotion} cardStats={cardStats} onCardStats={toggleCardStats} />}
+          </TabArea>
         </>
       )}
       {semester && view !== 'import' && <BottomNav view={view} onGo={go} onMore={() => setMenuOpen(true)} pendingCount={pendingCount} />}
+      {undo && (
+        <div className="toast" role="status">
+          <span>{undo.text}</span>
+          <button onClick={undoLast}>Undo</button>
+        </div>
+      )}
       {menuOpen && <NavMenu items={tabs} view={view} onGo={go} onClose={() => setMenuOpen(false)} />}
       {intro && <IdIntro profile={profile} onDone={endIntro} />}
-      {fidget && !intro && <IdIntro fidget profile={profile} onDone={() => setFidget(false)} />}
+      {fidget && !intro && <IdIntro fidget profile={profile} stats={cardStats ? cardData : null} onDone={() => setFidget(false)} />}
     </div>
   )
 }

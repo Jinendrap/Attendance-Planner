@@ -55,7 +55,6 @@ export function buildPlan(events) {
   return { subjects: [...subjects.values()], slots: slotList, events }
 }
 
-// One database row per session (a 2-hour class becomes 2 rows).
 export function buildSessionRows(events, perClass, ids, userId, semesterId) {
   const rows = []
   for (const ev of events) {

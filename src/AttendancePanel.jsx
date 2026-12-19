@@ -21,7 +21,6 @@ function ReasonPicker({ onPick, onCancel }) {
   )
 }
 
-// What is currently chosen for a set of sessions: 'present', 'absent', 'partial' or none.
 function choice(list) {
   const marked = list.filter((p) => p.att)
   if (!marked.length) return null
@@ -46,7 +45,6 @@ function Choice({ kind, on, small, disabled, onClick }) {
   )
 }
 
-// A switch for "experiential": the class is held but you do not have to attend, and it counts as Present.
 function ExpSwitch({ on, disabled, label, hint, onChange }) {
   return (
     <label className="swrow">
@@ -87,8 +85,8 @@ export default function AttendancePanel({ list, onMark, remarks }) {
         <ReasonPicker onPick={(r) => apply(list, 'absent', r)} onCancel={() => setPicking(null)} />
       ) : (
         <div className="row nomargin">
-          <Choice kind="present" on={sel === 'present'} disabled={busy} onClick={() => apply(list, 'present')} />
-          <Choice kind="absent" on={sel === 'absent'} disabled={busy} onClick={() => setPicking('all')} />
+          <Choice kind="present" on={sel === 'present'} disabled={busy} onClick={() => apply(list, sel === 'present' ? null : 'present')} />
+          <Choice kind="absent" on={sel === 'absent'} disabled={busy} onClick={() => (sel === 'absent' ? apply(list, null) : setPicking('all'))} />
           {list.some((p) => p.att) && <button className="secondary" disabled={busy} onClick={() => apply(list.filter((p) => p.att), null)}>Clear</button>}
           {remarks && <RemarksButton open={remOpen} onClick={() => setRemOpen(!remOpen)} />}
         </div>
@@ -108,8 +106,8 @@ export default function AttendancePanel({ list, onMark, remarks }) {
                 <ReasonPicker onPick={(r) => apply([p], 'absent', r)} onCancel={() => setPicking(null)} />
               ) : (
                 <span className="row nomargin">
-                  <Choice kind="present" small on={p.att?.status === 'present'} disabled={busy} onClick={() => apply([p], 'present')} />
-                  <Choice kind="absent" small on={p.att?.status === 'absent'} disabled={busy} onClick={() => setPicking(p.id)} />
+                  <Choice kind="present" small on={p.att?.status === 'present'} disabled={busy} onClick={() => apply([p], p.att?.status === 'present' ? null : 'present')} />
+                  <Choice kind="absent" small on={p.att?.status === 'absent'} disabled={busy} onClick={() => (p.att?.status === 'absent' ? apply([p], null) : setPicking(p.id))} />
                   {p.att && <button className="secondary small" disabled={busy} onClick={() => apply([p], null)}>Clear</button>}
                 </span>
               )}

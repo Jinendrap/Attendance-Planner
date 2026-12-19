@@ -3,7 +3,7 @@ import { supabase } from './supabaseClient.js'
 import { fetchAllSessions, withQueue } from './attendance.js'
 import { buildDashboard } from './engine.js'
 import { nowIST, fmt, toMin, addDays } from './dateUtils.js'
-import { toBlocks, blockState, STATE_LABEL } from './calendarLogic.js'
+import { toBlocks, blockState, STATE_LABEL, STATE_ICON } from './calendarLogic.js'
 import { checkHours } from './hoursLogic.js'
 import { hm } from './units.js'
 import { groupTasks, dueLabel, KIND_LABEL, timeOf } from './taskLogic.js'
@@ -21,9 +21,8 @@ const daysBetween = (a, b) => {
 export default function Overview({ semester, version, pendingCount, onGo, onMark }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const [open, setOpen] = useState(null) // key of the class whose remarks are showing
-  const [attOpen, setAttOpen] = useState(null) // key of the class whose attendance panel is showing
-  // The clock ticks, so "Next up" moves on by itself when a class starts or ends.
+  const [open, setOpen] = useState(null)
+  const [attOpen, setAttOpen] = useState(null)
   const [now, setNow] = useState(nowIST)
   useEffect(() => {
     const tick = () => setNow(nowIST())
@@ -42,7 +41,6 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
           fetchAllSessions(semester.id),
           supabase.from('sessions').select('*, subjects(name, colour), attendance(status, reason)')
             .eq('semester_id', semester.id).eq('session_date', today).order('start_time'),
-          // the next few days, for when nothing is left today
           supabase.from('sessions').select('*, subjects(name, colour), attendance(status, reason)')
             .eq('semester_id', semester.id).gt('session_date', today).order('session_date').order('start_time').limit(40),
           supabase.from('tasks').select('*, subjects(name, colour)').eq('semester_id', semester.id).eq('done', false),
@@ -141,6 +139,14 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
           <span className="muted">{daysLeft === 1 ? 'day' : 'days'} left</span>
         </div>
 
+        {(live || upcoming) && (
+          <p className="countline s6" aria-live="polite">
+            {live
+              ? <>Now: <strong>{live.subject}</strong> · ends in {hm(toMin(live.end) - now.minutes)}</>
+              : <>Next: <strong>{upcoming.subject}</strong> · in {hm(toMin(upcoming.start) - now.minutes)}</>}
+          </p>
+        )}
+
         <section className="panel s6">
           <div className="sechead">
             <h3>Today’s classes</h3>
@@ -154,14 +160,14 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
               <div className="crow" key={b.key} style={{ borderLeftColor: b.colour }}>
                 <span className="t">{b.start}<br />{b.end}</span>
                 <span><strong>{b.subject}</strong><br /><span className="muted small-text">{[b.room, b.faculty].filter(Boolean).join(' · ') || '—'}</span></span>
-                <span className={`badge ${st}`}>{STATE_LABEL[st]}</span>
+                <span className={`badge ${st}`}>{STATE_ICON[st] && <span className="bicon" aria-hidden="true">{STATE_ICON[st]}</span>}{STATE_LABEL[st]}</span>
                 <div className="actions">
                   <button className={marked || b.exp ? 'secondary small' : 'small'} onClick={() => setAttOpen(attOpen === b.key ? null : b.key)}>
                     {attOpen === b.key ? 'Hide' : b.exp ? 'Experiential · no marking needed' : marked ? 'Change attendance' : 'Mark attendance'}
                   </button>
                   <button className="secondary small" onClick={() => setOpen(open === b.key ? null : b.key)}>{open === b.key ? 'Hide remarks' : 'Remarks'}</button>
                 </div>
-                {attOpen === b.key && <div className="panelx"><AttendancePanel key={b.key} list={b.list} onMark={onMark} /></div>}
+                {attOpen === b.key && <div className="panelx"><AttendancePanel key={b.key} list={b.active} onMark={onMark} /></div>}
                 {open === b.key && (
                   <div className="panelx"><RemarksPanel semesterId={semester.id} subjectId={b.subjectId} date={b.date} start={b.start} onChanged={() => {}} /></div>
                 )}

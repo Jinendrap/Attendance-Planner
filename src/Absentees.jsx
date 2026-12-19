@@ -3,7 +3,6 @@ import { supabase } from './supabaseClient.js'
 import { fmt, toMin } from './dateUtils.js'
 import { groupAbsences, dur } from './absenceLogic.js'
 
-// Table of every class you were absent for: date, day, class, duration and reason.
 export default function Absentees({ semester, version }) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')

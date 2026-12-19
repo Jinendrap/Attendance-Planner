@@ -88,7 +88,7 @@ export default function Tasks({ semester, version, onChanged }) {
       <section className="panel">
         <h2>Add a task</h2>
         <div className="formgrid">
-          <label>Title<input type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Lab record" /></label>
+          <label className="full">Title<input type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Lab record" /></label>
           <label>Subject
             <select value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })}>
               <option value="">General</option>

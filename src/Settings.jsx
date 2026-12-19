@@ -3,6 +3,7 @@ import Home from './Home.jsx'
 import ExportPanel from './ExportPanel.jsx'
 import ProfilePanel from './ProfilePanel.jsx'
 import DeleteAccount from './DeleteAccount.jsx'
+import { MOTIONS } from './Shell.jsx'
 
 const I = (d) => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
@@ -15,7 +16,6 @@ const ICONS = {
   account: I(<><rect x="4" y="10" width="16" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>),
 }
 
-// Each settings area opens as its own page.
 const PAGES = {
   profile: { title: 'Your details', icon: 'profile' },
   timetable: { title: 'Subjects & timetable', icon: 'timetable' },
@@ -24,8 +24,7 @@ const PAGES = {
   account: { title: 'Account', icon: 'account' },
 }
 
-// Settings: a list of options. Tapping one opens that option on its own page.
-export default function Settings({ email, userId, semester, profile, onProfile, homeKey, onSignOut, onDeleted, onImport, page, onPage }) {
+export default function Settings({ email, userId, semester, profile, onProfile, homeKey, onSignOut, onDeleted, onImport, page, onPage, motion, onMotion, cardStats, onCardStats }) {
   const current = PAGES[page] ? page : null
 
   if (current) {
@@ -75,6 +74,18 @@ export default function Settings({ email, userId, semester, profile, onProfile, 
             <span className="chev" aria-hidden="true">›</span>
           </button>
         ))}
+        <div className="setrow static">
+          <span className="ico">{I(<path d="M4 12h4l3-8 4 16 3-8h2" />)}</span>
+          <span className="txt"><strong>Motion</strong><span>Animations and the header eyes</span></span>
+          <button className="pill-switch" onClick={onMotion} aria-label={`Motion: ${MOTIONS.find(([id]) => id === motion)[1]}. Tap to change.`}>
+            {MOTIONS.find(([id]) => id === motion)[1]}
+          </button>
+        </div>
+        <div className="setrow static">
+          <span className="ico">{I(<><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6" /></>)}</span>
+          <span className="txt"><strong>ID card stats</strong><span>Tap the card to flip it and see your numbers. Keep off if others can see your screen.</span></span>
+          <button className="pill-switch" onClick={onCardStats} aria-pressed={cardStats}>{cardStats ? 'On' : 'Off'}</button>
+        </div>
       </div>
     </>
   )

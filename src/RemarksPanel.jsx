@@ -4,7 +4,6 @@ import { fmt } from './dateUtils.js'
 import Expand from './Expand.jsx'
 import { SQL_HINT } from './taskLogic.js'
 
-// Remarks for one class (one subject, one date, one start time). A remark can also create a task with a deadline.
 export default function RemarksPanel({ semesterId, subjectId, date, start, onChanged }) {
   const [list, setList] = useState([])
   const [note, setNote] = useState('')
@@ -110,17 +109,6 @@ export default function RemarksPanel({ semesterId, subjectId, date, start, onCha
   )
 }
 
-// The "Remarks" button and the section it opens. Remarks can be written at any time, before, during or after the class.
 export function RemarksButton({ open, onClick }) {
   return <button className="secondary" aria-expanded={open} onClick={onClick}>Remarks {open ? '▴' : '▾'}</button>
-}
-
-export function RemarksToggle(props) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="attpanel">
-      <div className="row nomargin"><RemarksButton open={open} onClick={() => setOpen(!open)} /></div>
-      <Expand open={open}><RemarksPanel {...props} /></Expand>
-    </div>
-  )
 }

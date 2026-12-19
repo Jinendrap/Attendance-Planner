@@ -15,7 +15,9 @@ import { partTimes } from './slotChange.js'
 //  - They are added as extra classes (so the Calendar lets you delete one), unmarked, with the room and faculty of the weekly class.
 //  - Running it again adds nothing, because the lost time is then covered.
 // ---------------------------------------------------------------------------------------------
-export function planMakeups({ subjects, slots, sessions, holidays, today, semesterEnd }) {
+// lostOverride: { subjectId: minutes } to replace that amount instead of the holiday time (used when one class is cancelled by hand).
+// useCovered: false skips the "extra classes already cover it" rule for that case.
+export function planMakeups({ subjects, slots, sessions, holidays, today, semesterEnd, lostOverride = null, useCovered = true }) {
   const inHoliday = (d) => holidays.some((h) => d >= h.start_date && d <= h.end_date)
   const busy = new Map() // date -> [[start, end]] of classes that exist or are planned
   const addBusy = (d, a, b) => { if (!busy.has(d)) busy.set(d, []); busy.get(d).push([a, b]) }
@@ -27,8 +29,8 @@ export function planMakeups({ subjects, slots, sessions, holidays, today, semest
     const mine = sessions.filter((s) => s.subject_id === subject.id)
     const allowedMin = hoursFor(subject.credits) * 60
     const sched = mine.filter((s) => s.status === 'scheduled').reduce((n, s) => n + minutesOf(s), 0)
-    const lost = mine.filter((s) => s.status === 'holiday').reduce((n, s) => n + minutesOf(s), 0)
-    const covered = mine.filter((s) => s.status === 'scheduled' && s.is_extra).reduce((n, s) => n + minutesOf(s), 0)
+    const lost = lostOverride && lostOverride[subject.id] != null ? lostOverride[subject.id] : mine.filter((s) => s.status === 'holiday').reduce((n, s) => n + minutesOf(s), 0)
+    const covered = useCovered ? mine.filter((s) => s.status === 'scheduled' && s.is_extra).reduce((n, s) => n + minutesOf(s), 0) : 0
     const need = Math.min(allowedMin - sched, lost - covered)
     if (need <= 0) continue
     const mySlots = slots.filter((x) => x.subject_id === subject.id)

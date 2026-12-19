@@ -13,10 +13,8 @@ const real = (s) => {
   return Boolean(a)
 }
 
-// For each subject: how many hours are scheduled, how many are over the limit, and which ones can be removed.
 // Only scheduled classes count (cancelled and holiday ones are not hours). The earliest classes are kept;
 // the latest ones above the limit are the extras. A class that already has a Present/Absent mark is never removed.
-// The scheduled classes of one subject in order, and which of them fall above the credit hours.
 // Classes are counted in order; once the allowed minutes are used up, every later class is an extra.
 export function capOf(subject, sessions) {
   const allowed = hoursFor(subject.credits)

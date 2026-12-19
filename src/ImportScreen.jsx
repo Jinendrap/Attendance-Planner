@@ -91,7 +91,6 @@ export default function ImportScreen({ session, semester, calendarName, onDone, 
       }
       const events = plan.events.filter((ev) => include[ev.subject.toLowerCase()] !== false && !have.has(ev.googleId))
       const needed = new Set(events.map((ev) => slotKey(ev.subject, ev.weekday, ev.start)))
-      // 1. Subjects (existing ones are kept as they are)
       const exS = await supabase.from('subjects').select('*').eq('semester_id', semester.id)
       if (exS.error) throw exS.error
       const subjectIds = new Map(exS.data.map((s) => [s.name.toLowerCase(), s.id]))
@@ -104,7 +103,6 @@ export default function ImportScreen({ session, semester, calendarName, onDone, 
         if (r.error) throw r.error
         r.data.forEach((s) => subjectIds.set(s.name.toLowerCase(), s.id))
       }
-      // 2. Weekly slots (only the ones new classes need)
       const idToName = new Map([...subjectIds].map(([name, id]) => [id, name]))
       const exT = await supabase.from('timetable_slots').select('*').eq('semester_id', semester.id)
       if (exT.error) throw exT.error
@@ -119,7 +117,6 @@ export default function ImportScreen({ session, semester, calendarName, onDone, 
         if (r.error) throw r.error
         r.data.forEach((t) => slotIds.set(slotKey(idToName.get(t.subject_id), t.weekday, hhmm(t.start_time)), t.id))
       }
-      // 3. Dated sessions
       const rows = buildSessionRows(events, perClass, { subjectIds, slotIds }, uid, semester.id)
       for (let i = 0; i < rows.length; i += 400) {
         const r = await supabase.from('sessions').upsert(rows.slice(i, i + 400), {

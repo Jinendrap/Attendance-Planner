@@ -1,4 +1,3 @@
-// Shown to someone who has no subjects yet (a brand-new account): two ways to fill the planner.
 export default function GettingStarted({ onImport, onManual }) {
   return (
     <section className="panel">

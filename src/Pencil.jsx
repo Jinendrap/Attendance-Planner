@@ -8,7 +8,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 const LOOP =
   'M 28 92 C 30 30, 130 8, 210 18 C 272 26, 292 70, 284 112 C 274 168, 190 190, 110 184 C 40 178, 8 140, 22 84 C 30 54, 70 30, 124 21'
 
-// Each loop is tilted a little differently so no two look stamped.
 const TILTS = [-3, 2, -5, 3, -2, 4, -4]
 export const tiltFor = (i) => TILTS[Math.abs(Math.round(i)) % TILTS.length]
 

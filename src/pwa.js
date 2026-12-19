@@ -2,7 +2,6 @@ import { supabase } from './supabaseClient.js'
 
 export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY
 
-// Register the service worker (offline reading + notifications) in the live app only.
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return
   window.addEventListener('load', () => {
@@ -42,12 +41,10 @@ export function onSwMessage(cb) {
   return () => navigator.serviceWorker.removeEventListener('message', h)
 }
 
-// Remove the saved offline copies of your data (used on sign-out).
 export async function clearOfflineData() {
   try { await caches.delete('cap-data-v1') } catch { /* ignore */ }
 }
 
-// ---- Push notifications ----
 export const pushSupported = () =>
   'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
@@ -92,7 +89,6 @@ export async function disablePush() {
   await sub.unsubscribe()
 }
 
-// Quietly keep the saved subscription up to date each time the app opens.
 export async function syncPush(userId) {
   try {
     if (!pushSupported() || !VAPID_PUBLIC_KEY || Notification.permission !== 'granted') return
@@ -101,11 +97,4 @@ export async function syncPush(userId) {
       || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(VAPID_PUBLIC_KEY) }))
     await saveSubscription(userId, sub)
   } catch { /* ignore */ }
-}
-
-// Asks the server to send a real test notification to this phone.
-export async function sendServerTest() {
-  const { data, error } = await supabase.functions.invoke('class-reminders', { body: { test: true } })
-  if (error) throw error
-  return data?.sent || 0
 }

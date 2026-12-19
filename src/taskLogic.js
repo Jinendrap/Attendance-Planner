@@ -5,7 +5,6 @@ const dayNum = (iso) => { const [y, m, d] = iso.split('-').map(Number); return M
 export const KIND_LABEL = { task: 'Task', assignment: 'Assignment', test: 'Test' }
 export const timeOf = (t) => (t && t.due_time ? t.due_time.slice(0, 5) : '')
 
-// Open tasks are grouped by urgency; finished ones go last.
 // A task due today with a time that has already passed counts as overdue (pass nowMin = minutes since midnight).
 export function groupTasks(tasks, today, nowMin = null) {
   const g = { overdue: [], today: [], soon: [], later: [], nodate: [], done: [] }

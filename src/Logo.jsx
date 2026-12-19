@@ -1,4 +1,3 @@
-// The app logo: an ID badge with a tick, on a slate tile. Same artwork as public/icons/logo.svg.
 export function Logo({ size = 32, title = 'Attendance Planner' }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={title}>

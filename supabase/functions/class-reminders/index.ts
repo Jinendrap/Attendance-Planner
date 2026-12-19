@@ -1,6 +1,7 @@
 // Supabase Edge Function "class-reminders".
 // Runs every minute (see supabase/phase7_schedule.sql). Sends a push notification
-// about 5 minutes before each class, with Present / Absent buttons on the phone.
+// about 5 minutes before each class, with Present / Absent buttons on the phone, and one
+// morning reminder when classes from the day before are still not marked.
 // Needs these secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, CRON_SECRET.
 import webpush from 'npm:web-push@3.6.7'
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -12,8 +13,12 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
+// Shown in the test notification, so you can see which copy of this function is deployed.
+const VERSION = 'v3-pending-reminder'
+
 const MINUTES_BEFORE = 5 // remind when the class starts within this many minutes
 const LATE_GRACE = 3 // still remind if the class started up to this many minutes ago
+const PENDING_AT = 8 * 60 // morning reminder time (IST); it is still sent up to 2 hours late if a run was missed
 
 const hhmmToMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 const hhmm = (t: string) => t.slice(0, 5)
@@ -61,9 +66,38 @@ Deno.serve(async (req) => {
     const { data } = token ? await admin.auth.getUser(token) : { data: { user: null } }
     if (!data?.user) return json({ error: 'Not allowed' }, 401)
     const sent = await sendTo(data.user.id, {
-      title: 'Test notification', body: 'Class reminders are working on this phone.', tag: 'cap-test',
+      title: 'Test notification', body: `Class reminders are working on this phone. Experiential classes get no reminder. (${VERSION})`, tag: 'cap-test',
     })
-    return json({ sent })
+    return json({ sent, version: VERSION })
+  }
+
+  // Once a day per person: yesterday's classes that are still not marked.
+  async function remindPending(today: string) {
+    const yesterday = new Date(new Date(`${today}T00:00:00Z`).getTime() - 864e5).toISOString().slice(0, 10)
+    const { data: rows } = await admin.from('sessions')
+      .select('id, user_id, google_event_id, experiential, attendance(status)')
+      .eq('status', 'scheduled').eq('session_date', yesterday)
+    const perUser = new Map<string, Set<string>>()
+    for (const r of rows || []) {
+      if (r.experiential === true || (Array.isArray(r.attendance) ? r.attendance.length : r.attendance)) continue
+      perUser.set(r.user_id, (perUser.get(r.user_id) || new Set<string>()).add(r.google_event_id || r.id))
+    }
+    if (!perUser.size) return 0
+    const { data: done } = await admin.from('pending_reminders').select('user_id').eq('sent_on', today)
+    const doneIds = new Set((done || []).map((d) => d.user_id))
+    let sent = 0
+    for (const [userId, classes] of perUser) {
+      if (doneIds.has(userId)) continue
+      const { error: lockError } = await admin.from('pending_reminders').insert({ user_id: userId, sent_on: today })
+      if (lockError) continue
+      const n = classes.size
+      sent += await sendTo(userId, {
+        title: 'Attendance not marked',
+        body: `${n} class${n === 1 ? '' : 'es'} from yesterday ${n === 1 ? 'is' : 'are'} not marked yet. Tap to mark ${n === 1 ? 'it' : 'them'}.`,
+        tag: 'cap-pending', view: 'pending', url: '/?go=pending',
+      })
+    }
+    return sent
   }
 
   // Scheduled run: find classes starting soon.
@@ -81,14 +115,16 @@ Deno.serve(async (req) => {
   }
 
   let reminded = 0
+  let skippedExperiential = 0
   for (const list of groups.values()) {
     if (list.some((r) => r.reminder_sent_at)) continue
     const start = Math.min(...list.map((r) => hhmmToMin(r.start_time)))
     const diff = start - now.minutes
     if (diff > MINUTES_BEFORE || diff < -LATE_GRACE) continue
 
-    // Experiential classes need no attendance, so they get no reminder.
-    const unmarked = list.filter((r) => !r.experiential && !(Array.isArray(r.attendance) ? r.attendance.length : r.attendance))
+    // Experiential classes need no attendance, so they get no reminder (only the sessions that are not experiential can).
+    const unmarked = list.filter((r) => r.experiential !== true && !(Array.isArray(r.attendance) ? r.attendance.length : r.attendance))
+    if (list.some((r) => r.experiential === true)) skippedExperiential += list.filter((r) => r.experiential === true).length
     const first = list[0]
     const ids = list.map((r) => r.id)
     if (unmarked.length) {
@@ -104,5 +140,6 @@ Deno.serve(async (req) => {
     }
     await admin.from('sessions').update({ reminder_sent_at: new Date().toISOString() }).in('id', ids)
   }
-  return json({ ok: true, reminded })
+  const pendingSent = now.minutes >= PENDING_AT && now.minutes < PENDING_AT + 120 ? await remindPending(now.date) : 0
+  return json({ ok: true, version: VERSION, reminded, skippedExperiential, pendingSent })
 })

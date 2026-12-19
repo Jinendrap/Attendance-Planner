@@ -5,7 +5,6 @@ import { fmt } from './dateUtils.js'
 import { KIND_LABEL, SQL_HINT, timeOf } from './taskLogic.js'
 import useBackClose from './useBack.js'
 
-// Edit window for one task, assignment or test: change it, tick it off, or delete it.
 export default function TaskModal({ task, subjects, onClose, onChanged }) {
   const [f, setF] = useState({
     title: task.title, subject: task.subject_id || '', kind: task.kind, due: task.due_date || '', time: timeOf(task),
@@ -39,9 +38,12 @@ export default function TaskModal({ task, subjects, onClose, onChanged }) {
   return createPortal(
     <div className="backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <h3 style={{ marginTop: 0 }}>{KIND_LABEL[task.kind] || 'Task'}{task.due_date ? ` · ${fmt(task.due_date, { day: 'numeric', month: 'short' })}` : ''}{timeOf(task) ? ` · ${timeOf(task)}` : ''}</h3>
+        <div className="formhead">
+          <h3>{KIND_LABEL[task.kind] || 'Task'}{task.due_date ? ` · ${fmt(task.due_date, { day: 'numeric', month: 'short' })}` : ''}{timeOf(task) ? ` · ${timeOf(task)}` : ''}</h3>
+          <button className="iconbtn" onClick={onClose} aria-label="Close">✕</button>
+        </div>
         <div className="formgrid">
-          <label>Title<input type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+          <label className="full">Title<input type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <label>Subject
             <select value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })}>
               <option value="">General</option>
@@ -57,11 +59,10 @@ export default function TaskModal({ task, subjects, onClose, onChanged }) {
           <label>Time (optional)<input type="time" value={f.time} disabled={!f.due} onChange={(e) => setF({ ...f, time: e.target.value })} /></label>
         </div>
         {msg && <p className="error">{msg}</p>}
-        <div className="row">
+        <div className="row tight">
           <button onClick={save} disabled={busy}>Save</button>
           <button className="secondary" onClick={toggle} disabled={busy}>{task.done ? 'Mark not done' : 'Mark done'}</button>
           <button className="secondary danger" onClick={remove} disabled={busy}>Delete</button>
-          <button className="secondary" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>,

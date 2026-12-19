@@ -31,7 +31,7 @@ export function toBlocks(rows) {
     }
     const b = map.get(key)
     b.ids.push(r.id); b.statuses.push(r.status)
-    b.list.push({ id: r.id, part: r.part, start, end, att: attOf(r), exp: Boolean(r.experiential) })
+    b.list.push({ id: r.id, part: r.part, start, end, att: attOf(r), exp: Boolean(r.experiential), status: r.status })
     if (start < b.start) b.start = start
     if (end > b.end) b.end = end
   }
@@ -49,20 +49,23 @@ export function toBlocks(rows) {
       merged.push(b)
     }
   }
-  return merged.map((b) => ({
-    ...b,
-    parts: b.list.length,
-    list: b.list.sort((x, y) => x.start.localeCompare(y.start) || x.part - y.part),
-    status: statusOf(b.statuses),
-    exp: b.list.length > 0 && b.list.every((p) => p.exp), // the whole class is experiential
-  }))
+  return merged.map((b) => {
+    const list = b.list.sort((x, y) => x.start.localeCompare(y.start) || x.part - y.part)
+    const status = statusOf(b.statuses)
+    const active = list.filter((p) => p.status === 'scheduled') // a single session can be cancelled on its own
+    return {
+      ...b, list, active, status,
+      parts: (status === 'scheduled' ? active : list).length,
+      exp: active.length > 0 && active.every((p) => p.exp), // the whole class is experiential
+    }
+  })
 }
 
 export function blockState(b, now) {
   if (b.status !== 'scheduled') return b.status
   if (b.exp) return 'experiential'
-  const marked = b.list.filter((p) => p.att)
-  if (marked.length === b.list.length) {
+  const marked = b.active.filter((p) => p.att)
+  if (marked.length === b.active.length) {
     if (marked.every((p) => p.att.status === 'present')) return 'present'
     if (marked.every((p) => p.att.status === 'absent')) return 'absent'
     return 'partial'
@@ -78,9 +81,12 @@ export const STATE_LABEL = {
   upcoming: 'Upcoming', live: 'In progress', pending: 'Needs attendance', present: 'Present',
   absent: 'Absent', partial: 'Partly marked', cancelled: 'Cancelled', holiday: 'Holiday', experiential: 'Experiential',
 }
-export const STATE_BADGE = { present: '✓ Present', absent: '✗ Absent', partial: '◐ Partly', pending: '! Mark attendance', experiential: '★ Experiential' }
+export const STATE_ICON = { present: '✓', absent: '✕', partial: '◐', pending: '○', upcoming: '○', live: '○', experiential: '★' }
+export const STATE_BADGE = {
+  present: `${STATE_ICON.present} Present`, absent: `${STATE_ICON.absent} Absent`, partial: `${STATE_ICON.partial} Partly`,
+  pending: '! Mark attendance', experiential: `${STATE_ICON.experiential} Experiential`,
+}
 
-// Side-by-side lanes for any classes that overlap in time on the same day.
 export function layout(blocks) {
   const ends = []
   const placed = [...blocks].sort((a, b) => a.start.localeCompare(b.start)).map((b) => {

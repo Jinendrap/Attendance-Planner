@@ -106,15 +106,17 @@ self.addEventListener('notificationclick', (event) => {
   const status = event.action === 'present' || event.action === 'absent' ? event.action : null
   const ids = Array.isArray(d.sessionIds) ? d.sessionIds : []
   const label = d.subject || ''
+  const view = d.view === 'pending' ? 'pending' : null
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     if (wins.length) {
       const w = wins[0]
       if (status && ids.length) w.postMessage({ type: 'mark', ids, status, label })
+      else if (view) w.postMessage({ type: 'go', view })
       return w.focus()
     }
     const q = status && ids.length
-      ? `/?mark=${ids.join(',')}&status=${status}&label=${encodeURIComponent(label)}` : '/'
+      ? `/?mark=${ids.join(',')}&status=${status}&label=${encodeURIComponent(label)}` : view ? `/?go=${view}` : '/'
     return self.clients.openWindow(q)
   })())
 })

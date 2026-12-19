@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from './supabaseClient.js'
 import { addDays, addMonths, mondayOf, monthGrid, fmt, toMin, nowIST } from './dateUtils.js'
-import { toBlocks, blockState, layout, STATE_LABEL, STATE_BADGE } from './calendarLogic.js'
-import { withQueue } from './attendance.js'
-import AttendancePanel from './AttendancePanel.jsx'
-import { RemarksToggle } from './RemarksPanel.jsx'
+import { toBlocks, blockState, layout, STATE_BADGE } from './calendarLogic.js'
+import { withQueue, fetchAllSessions } from './attendance.js'
+import { planMakeups } from './makeup.js'
+import { minutesOf } from './units.js'
+import { hoursFor } from './hoursLogic.js'
+import ClassSheet from './ClassSheet.jsx'
+import { buildDashboard } from './engine.js'
 import ExtraClassForm from './ExtraClassForm.jsx'
 import useSwipe from './useSwipe.js'
 import useBackClose from './useBack.js'
@@ -59,6 +62,9 @@ function Blk({ b, st, top, h, onOpen }) {
   )
 }
 
+// Swapping a class with another subject's class is switched off for now. Set this to true to bring the button back.
+const SHOW_SWAP = false
+
 const taskTip = (t) => `${KIND_LABEL[t.kind] || 'Task'}: ${t.title}${timeOf(t) ? ` · ${timeOf(t)}` : ''}${t.done ? ' (done)' : ''}`
 
 function TaskChip({ t, onTask, pin, style }) {
@@ -90,7 +96,7 @@ function TimeGrid({ days, byDay, tasksByDay = {}, now, onOpen, onDay, onTask }) 
     backgroundImage: `repeating-linear-gradient(to bottom, var(--line) 0, var(--line) 1px, transparent 1px, transparent ${PX}px)`,
   }
   return (
-    <div className="scroll tgwrap">
+    <div className={`${days.length > 1 ? 'scroll ' : ''}tgwrap`}>
       <div className="tg" style={{ gridTemplateColumns: cols, minWidth: days.length > 1 ? 560 : 0 }}>
         <div />
         {days.map((d, i) => (
@@ -166,7 +172,7 @@ function MonthGrid({ date, byDay, tasksByDay = {}, now, onDay }) {
   )
 }
 
-export default function CalendarView({ semester, onMark }) {
+export default function CalendarView({ semester, onMark, refresh }) {
   const [view, setView] = useState(() => (window.innerWidth < 700 ? 'day' : 'week'))
   const [now, setNow] = useState(nowIST())
   const [date, setDate] = useState(() => {
@@ -184,18 +190,16 @@ export default function CalendarView({ semester, onMark }) {
   const [note, setNote] = useState('')
   const [tasks, setTasks] = useState([])
   const [taskOpen, setTaskOpen] = useState(null)
-  const [slide, setSlide] = useState('') // direction of the last swipe, used for the slide animation
+  const [slide, setSlide] = useState('')
 
   useEffect(() => {
-    supabase.from('subjects').select('id, name').eq('semester_id', semester.id).order('name')
+    supabase.from('subjects').select('*').eq('semester_id', semester.id).order('name')
       .then(({ data }) => { if (data) setSubjects(data) })
   }, [semester.id])
 
-  // Phone / browser Back closes the open window instead of leaving the app.
   useBackClose(Boolean(openKey), () => setOpenKey(null))
   useBackClose(Boolean(extra), () => setExtra(null))
 
-  // Esc closes whatever window is open.
   useEffect(() => {
     if (!openKey && !extra) return
     const onKey = (e) => { if (e.key === 'Escape') { if (extra) setExtra(null); else setOpenKey(null) } }
@@ -225,7 +229,7 @@ export default function CalendarView({ semester, onMark }) {
         setLoading(false)
       })
     return () => { off = true }
-  }, [semester.id, range, reload])
+  }, [semester.id, range, reload, refresh])
 
   useEffect(() => {
     let off = false
@@ -254,10 +258,10 @@ export default function CalendarView({ semester, onMark }) {
     setSlide(view === 'day' ? (dir > 0 ? 'next' : 'prev') : '')
     setDate(view === 'month' ? addMonths(date, dir) : addDays(date, dir * (view === 'day' ? 1 : 7)))
   }
-  // Day view: swipe left for the next day, right for the previous day.
-  const swipe = useSwipe({ onLeft: () => move(1), onRight: () => move(-1) })
+  const swipeOpts = { onLeft: () => move(1), onRight: () => move(-1), stop: true, sideways: false }
+  const swipe = useSwipe(swipeOpts)
+  const daySwipe = useSwipe({ ...swipeOpts, drag: true })
 
-  // Day view on a computer: arrow keys change the day (not while a window or a text box is open).
   useEffect(() => {
     if (view !== 'day' || openKey || extra) return
     const onKey = (e) => {
@@ -280,11 +284,49 @@ export default function CalendarView({ semester, onMark }) {
     : view === 'week' ? `${fmt(mondayOf(date), { day: 'numeric', month: 'short' })} – ${fmt(addDays(mondayOf(date), 6), { day: 'numeric', month: 'short', year: 'numeric' })}`
     : fmt(date, { month: 'long', year: 'numeric' })
 
-  async function setStatus(block, status) {
-    const { error: err } = await supabase.from('sessions').update({ status }).in('id', block.ids)
+  async function setStatus(block, status, ids = block.ids) {
+    const { error: err } = await supabase.from('sessions').update({ status }).in('id', ids)
     if (err) { setError('Could not update the class. Try again.'); return }
-    setOpenKey(null)
+    if (ids.length === block.ids.length) setOpenKey(null)
     setReload(reload + 1)
+  }
+
+  async function loadImpact(block) {
+    const all = await fetchAllSessions(semester.id)
+    const dash = buildDashboard(subjects, all, semester.overall_required_pct, now)
+    const row = dash.rows.find((r) => r.subject.id === block.subjectId)
+    return { A: row ? row.A : 0, T: row ? row.T : 0, required: row ? row.required : 75 }
+  }
+
+  async function planCancel(block, ids = block.ids) {
+    const [all, sl, hol] = await Promise.all([
+      fetchAllSessions(semester.id),
+      supabase.from('timetable_slots').select('*').eq('semester_id', semester.id),
+      supabase.from('holidays').select('start_date, end_date').eq('semester_id', semester.id),
+    ])
+    if (sl.error) throw sl.error
+    const gone = new Set(ids)
+    const lostMin = all.filter((s) => gone.has(s.id)).reduce((n, s) => n + minutesOf(s), 0)
+    const after = all.map((s) => (gone.has(s.id) ? { ...s, status: 'cancelled' } : s))
+    const subject = subjects.find((s) => s.id === block.subjectId)
+    const plan = planMakeups({
+      subjects: [subject], slots: sl.data, sessions: after, holidays: hol.error ? [] : hol.data,
+      today: nowIST().date, semesterEnd: semester.end_date, lostOverride: { [subject.id]: lostMin }, useCovered: false,
+    })
+    const scheduledMin = after.filter((s) => s.subject_id === subject.id && s.status === 'scheduled').reduce((n, s) => n + minutesOf(s), 0)
+    return { plan, info: { scheduledMin, allowedMin: hoursFor(subject.credits) * 60 } }
+  }
+  async function doCancel(block, plan, ids = block.ids) {
+    const c = await supabase.from('sessions').update({ status: 'cancelled' }).in('id', ids)
+    if (c.error) { setError('Could not update the class. Try again.'); return }
+    const what = ids.length === block.ids.length ? 'Class' : 'Session'
+    let msg = `${what} cancelled.`
+    if (plan) {
+      const r = await supabase.from('sessions').insert(plan.inserts)
+      msg = r.error ? `${what} cancelled, but the make-up could not be added. Try again from Leave & holidays.` : `${what} cancelled. Added ${plan.inserts.length} make-up ${plan.inserts.length === 1 ? 'session' : 'sessions'} at the end.`
+    }
+    setNote(msg); setReload((n) => n + 1)
+    if (ids.length === block.ids.length) setOpenKey(null)
   }
 
   async function mark(marks) {
@@ -307,12 +349,10 @@ export default function CalendarView({ semester, onMark }) {
   }
 
   const goDay = (d) => { setSlide(''); setDate(d); setView('day') }
-  const openState = open ? blockState(open, now) : null
 
   return (
-    <section className="panel">
+    <section className="panel calpanel">
       <header className="calhead">
-        <p className="eyebrow">{semester.name} · {view === 'day' ? 'Day' : view === 'week' ? 'Week' : 'Month'}</p>
         <h2 className="caltitle">{title}</h2>
       </header>
       <div className="calctl">
@@ -346,42 +386,27 @@ export default function CalendarView({ semester, onMark }) {
         </div>
       )}
       {view === 'day' ? (
-        <div key={date} className={`dayswipe ${slide ? `slide-${slide}` : ''}`} {...swipe}>
+        <div key={date} className={`dayswipe ${slide ? `slide-${slide}` : ''}`} {...daySwipe}>
           {loading && !rows.length ? <p className="muted">Loading…</p> : <TimeGrid days={[date]} byDay={byDay} tasksByDay={tasksByDay} now={now} onOpen={(b) => setOpenKey(b.key)} onDay={goDay} onTask={setTaskOpen} />}
           {!loading && !(byDay[date] || []).length && !(tasksByDay[date] || []).length && <p className="muted">No classes on this day.</p>}
         </div>
       ) : loading && !rows.length ? <p className="muted">Loading…</p> : (
-        <div key={view} className={`viewfade ${loading ? 'busy' : ''}`}>
+        <div key={view} className={`viewfade calswipe ${loading ? 'busy' : ''}`} {...swipe}>
           {view === 'month'
             ? <MonthGrid date={date} byDay={byDay} tasksByDay={tasksByDay} now={now} onDay={goDay} />
             : <TimeGrid days={weekDays()} byDay={byDay} tasksByDay={tasksByDay} now={now} onOpen={(b) => setOpenKey(b.key)} onDay={goDay} onTask={setTaskOpen} />}
         </div>
       )}
-      <p className="legend muted">Tap a class to mark attendance, or a ⚑ deadline to edit it. Cancelled classes are struck through.{view === 'day' ? ' Swipe left or right to change the day.' : ''}</p>
+      <p className="legend muted">Tap a class to mark attendance, or a ⚑ deadline to edit it. Cancelled classes are struck through. Swipe the calendar to change the {view}.</p>
 
       {open && createPortal(
         <div className="backdrop" onClick={() => setOpenKey(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <h3 style={{ borderLeft: `6px solid ${open.colour}`, paddingLeft: 10, marginTop: 0 }}>{open.subject}</h3>
-            <p>{fmt(open.date, { weekday: 'long', day: 'numeric', month: 'long' })}<br />{open.start}–{open.end}{open.parts > 1 ? ` · ${open.parts} sessions` : ''}</p>
-            <p>Room: {open.room || '—'}<br />Faculty: {open.faculty || '—'}</p>
-            <p><strong>{STATE_LABEL[openState]}</strong>{open.isExtra ? ' · Extra class' : ''}</p>
-            {open.status === 'scheduled'
-              ? <AttendancePanel key={open.key} list={open.list} onMark={mark} remarks={{ semesterId: semester.id, subjectId: open.subjectId, date: open.date, start: open.start }} />
-              : <RemarksToggle key={open.key} semesterId={semester.id} subjectId={open.subjectId} date={open.date} start={open.start} />}
-            <div className="row">
-              {open.status === 'holiday'
-                ? <span className="muted">This day is a holiday. Change it under Leave &amp; holidays.</span>
-                : open.status === 'cancelled'
-                ? <button className="secondary" onClick={() => setStatus(open, 'scheduled')}>Restore class</button>
-                : <button className="secondary" onClick={() => setStatus(open, 'cancelled')}>Mark as cancelled</button>}
-              {open.status === 'scheduled' && !open.isExtra && subjects.length > 1 && (
-                <button className="secondary" onClick={() => { setNote(''); setExtra({ swapOf: open }); setOpenKey(null) }}>Swap with another class</button>
-              )}
-              {open.isExtra && <button className="secondary danger" onClick={() => deleteExtra(open)}>Delete extra class</button>}
-              <button className="secondary" onClick={() => setOpenKey(null)}>Close</button>
-            </div>
-          </div>
+          <ClassSheet
+            key={open.key} block={open} semester={semester} onMark={mark} onClose={() => setOpenKey(null)}
+            loadImpact={loadImpact} planCancel={planCancel} doCancel={doCancel}
+            onRestore={(ids) => setStatus(open, 'scheduled', ids)} onDeleteExtra={() => deleteExtra(open)}
+            onSwap={SHOW_SWAP && !open.isExtra && subjects.length > 1 ? () => { setNote(''); setExtra({ swapOf: open }); setOpenKey(null) } : null}
+          />
         </div>,
         document.body
       )}

@@ -8,7 +8,6 @@ import { hm, hmShort } from './units.js'
 
 const fmtPct = (p) => (p === null ? '—' : `${p.toFixed(2)}%`)
 
-// Everything is counted in real class time, so advice is given in hours and minutes.
 function advice(r) {
   if (r.state === 'none') return 'No classes marked yet.'
   if (r.state === 'below') {
@@ -33,7 +32,7 @@ const STATE_TEXT = { safe: 'On track', edge: 'On the limit', below: 'Below requi
 
 export default function Dashboard({ semester, version }) {
   const [data, setData] = useState(null)
-  const [openId, setOpenId] = useState(null) // subject whose details are showing
+  const [openId, setOpenId] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {

@@ -20,7 +20,6 @@ const realMark = (r) => {
 
 const raw = (t) => (String(t).length === 5 ? `${t}:00` : String(t)) // 09:00 -> 09:00:00, as the database stores it
 
-// The same class on another weekday of the same Monday-to-Sunday week.
 export function moveDate(date, weekday) {
   return addDays(mondayOf(date), (weekday + 6) % 7)
 }
@@ -74,7 +73,6 @@ export function planSlotChange(rows, slot, vals, scope) {
     let changed = false
 
     if (subjectChanged) {
-      // The old class is gone: its sessions and marks are removed, the new subject's sessions start blank.
       g.forEach((r) => { out.deleteIds.push(r.id); if (realMark(r)) S.removedMarks += 1 })
       S.removed += m
       for (let i = 0; i < n; i++) { out.inserts.push(mk(i)); S.added += 1 }
@@ -132,7 +130,6 @@ export function combine(plans) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-// Lines for the preview window.
 export function describe(S, deleting) {
   const lines = []
   if (deleting) {

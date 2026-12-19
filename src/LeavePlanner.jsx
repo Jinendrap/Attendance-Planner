@@ -16,7 +16,6 @@ const pct = (p) => (p === null ? '—' : `${Math.floor(p * 10) / 10}%`)
 const short = (d) => fmt(d, { day: 'numeric', month: 'short' })
 const classes = (n) => `${n} ${n === 1 ? 'class' : 'classes'}`
 
-// One short line: what to do after the leave. Amounts are real class time (hours and minutes).
 function tip(v) {
   if (v.kind === 'none') return v.left ? `${hm(v.left)} of classes left, nothing counted yet` : 'Nothing counted yet'
   if (v.kind === 'recover') return `Attend ${hm(v.need)} of the ${hm(v.left)} left${v.spare ? ` · ${hm(v.spare)} spare` : ' · none spare'}`
@@ -204,7 +203,6 @@ export default function LeavePlanner({ semester, userId, version }) {
     setH({ name: '', type: 'official', from: '', to: '' }); setMsg('Holiday added. Classes on those dates no longer count.'); setReload(reload + 1)
     await proposeMakeups()
   }
-  // Works out which classes lost to holidays should be added again at the end, and asks first.
   async function proposeMakeups(quiet = false) {
     try {
       const [all, sl, hol] = await Promise.all([

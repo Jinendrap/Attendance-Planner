@@ -8,7 +8,6 @@ export const dur = (min) => {
   return h && m ? `${h} h ${m} min` : h ? `${h} h` : `${m} min`
 }
 
-// Turns absent sessions into one line per class (the sessions of a 2-hour class are joined together).
 export function groupAbsences(rows) {
   const map = new Map()
   for (const r of rows || []) {
@@ -23,7 +22,6 @@ export function groupAbsences(rows) {
     if (end > b.end) b.end = end
     if (att?.reason && !b.reasons.includes(att.reason)) b.reasons.push(att.reason)
   }
-  // Back-to-back classes of the same subject on one day are shown as one line.
   const joined = []
   for (const b of [...map.values()].sort((a, c) => a.date.localeCompare(c.date) || (a.subjectId || '').localeCompare(c.subjectId || '') || a.start.localeCompare(c.start))) {
     const prev = joined[joined.length - 1]

@@ -14,12 +14,15 @@ const BAND_W = 46
 const WORD = `${BRAND.name.toUpperCase()} • ${BRAND.tagline.toUpperCase()} • `.repeat(8)
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const STATE_TEXT = { safe: 'On track', edge: 'On the limit', below: 'Below required', none: 'No classes yet' }
+const buzz = (ms) => {
+  if (document.documentElement.dataset.motion === 'off') return
+  try { navigator.vibrate?.(ms) } catch { /* ignore */ }
+}
 // Sideways limit so the card (which hangs further along the band) stays mostly on screen.
 const wallAt = (r) => Math.max(40, ((window.innerWidth / 2 - 40) * Math.max(r, L)) / (Math.max(r, L) + CLIP + CARD_L))
 
-// A hanging ID card on a stretchy, bendy band. Grab it anywhere, pull it and let go:
-// the card flies away first, then the app un-blurs.
-export default function IdIntro({ profile, onDone, fidget = false }) {
+export default function IdIntro({ profile, onDone, fidget = false, stats = null }) {
   const bandRef = useRef(null)
   const edgeRef = useRef(null)
   const stitchRef = useRef(null)
@@ -31,6 +34,8 @@ export default function IdIntro({ profile, onDone, fidget = false }) {
   const [gone, setGone] = useState(false)
   const [unlocked, setUnlocked] = useState(false)
   const [out, setOut] = useState(false)
+  const [flipped, setFlipped] = useState(false)
+  const canFlip = fidget && stats !== null
 
   const name = (profile && profile.full_name) || 'Student'
   const lines = [profile && profile.course, profile && profile.college].filter(Boolean)
@@ -58,7 +63,7 @@ export default function IdIntro({ profile, onDone, fidget = false }) {
   }
 
   useEffect(() => {
-    if (!fidget && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { onDone(); return undefined }
+    if (!fidget && document.documentElement.dataset.motion === 'off') { onDone(); return undefined }
     const st = s.current
     let raf = 0
     let last = performance.now()
@@ -142,7 +147,6 @@ export default function IdIntro({ profile, onDone, fidget = false }) {
       if (edgeRef.current) edgeRef.current.setAttribute('d', d)
       if (stitchRef.current) stitchRef.current.setAttribute('d', d)
       if (textPathRef.current) textPathRef.current.setAttribute('d', d)
-      // direction of the last piece of band
       const th = Math.atan2(p[N].x - p[N - 1].x, p[N].y - p[N - 1].y)
       const ax = W / 2 + st.x
       const ay = ANCHOR_Y + st.y
@@ -182,6 +186,7 @@ export default function IdIntro({ profile, onDone, fidget = false }) {
     st.gx = e.clientX - a.ax - st.x
     st.gy = e.clientY - a.ay - st.y
     st.lx = st.x; st.ly = st.y; st.lt = performance.now(); st.vx = 0; st.vy = 0
+    st.tx = e.clientX; st.ty = e.clientY; st.tt = st.lt
     if (hint.current) hint.current.style.opacity = 0
   }
   const move = (e) => {
@@ -201,18 +206,22 @@ export default function IdIntro({ profile, onDone, fidget = false }) {
     st.vy = 0.6 * st.vy + 0.4 * ((ny - st.ly) / dt)
     st.x = nx; st.y = ny; st.lx = nx; st.ly = ny; st.lt = now
   }
-  const up = () => {
+  const up = (e) => {
     const st = s.current
     if (!st.drag) return
     st.drag = false
+    if (canFlip && e.type === 'pointerup' && Math.hypot(e.clientX - st.tx, e.clientY - st.ty) < 6 && performance.now() - st.tt < 350) {
+      setFlipped((f) => !f)
+      buzz(8)
+      return
+    }
     const speed = Math.hypot(st.vx, st.vy)
     st.vx = clamp(st.vx, -2600, 2600)
     st.vy = clamp(st.vy, -2600, 2600)
-    if (fidget) return // fidget mode: keep playing until Close, Esc or a tap outside
-    if (Math.hypot(st.x, st.y) - L > 40 || speed > 1400) trigger()
+    if (fidget) { buzz(12); return } // fidget mode: keep playing until Close, Esc or a tap outside
+    if (Math.hypot(st.x, st.y) - L > 40 || speed > 1400) { buzz(25); trigger() } else buzz(12)
   }
 
-  // Fidget mode: tapping the blurred background closes it.
   const outside = (e) => { if (fidget && e.target === e.currentTarget) trigger() }
 
   return (
@@ -227,16 +236,44 @@ export default function IdIntro({ profile, onDone, fidget = false }) {
         </svg>
         <div ref={clipRef} className="idclip" aria-hidden="true" />
         <div ref={cardRef} className="idcard" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-          <i className="idslot" aria-hidden="true" />
-          <div className="idhead"><Logo size={22} /><span>{BRAND.name} {BRAND.tagline}</span></div>
-          <div className="idmark" aria-hidden="true"><Logo size={54} /></div>
-          <div className="idname">{name}</div>
-          {lines.map((t) => <div className="idline" key={t}>{t}</div>)}
-          <div className="idfoot"><i className="idbars" aria-hidden="true" /><span>{code}</span></div>
+          <div className={`idflip${flipped ? ' flipped' : ''}`}>
+            <div className="idface" aria-hidden={flipped}>
+              <i className="idslot" aria-hidden="true" />
+              <div className="idhead"><Logo size={22} /><span>{BRAND.name} {BRAND.tagline}</span></div>
+              <div className="idmark" aria-hidden="true"><Logo size={54} /></div>
+              <div className="idname">{name}</div>
+              {lines.map((t) => <div className="idline" key={t}>{t}</div>)}
+              <div className="idfoot"><i className="idbars" aria-hidden="true" /><span>{code}</span></div>
+            </div>
+            {canFlip && (
+              <div className="idface back" aria-hidden={!flipped}>
+                <i className="idslot" aria-hidden="true" />
+                <div className="idhead"><Logo size={22} /><span>Attendance</span></div>
+                {stats === undefined && <p className="idnote">Loading…</p>}
+                {stats === false && <p className="idnote">Not available offline.</p>}
+                {stats && (
+                  <>
+                    <div className="idstat">
+                      <span className="idkey">Overall</span>
+                      <strong className="idbig">{stats.pct === null ? '—' : `${stats.pct.toFixed(2)}%`}</strong>
+                      <span className="idnote">{STATE_TEXT[stats.state]}{stats.required ? ` · needs ${stats.required}%` : ''}</span>
+                    </div>
+                    <div className="idstat">
+                      <span className="idkey">Next class</span>
+                      {stats.next
+                        ? <><strong className="idnext">{stats.next.subject}</strong><span className="idnote">{stats.next.when}</span></>
+                        : <span className="idnote">None scheduled</span>}
+                    </div>
+                  </>
+                )}
+                <div className="idfoot"><span>Tap to flip back</span></div>
+              </div>
+            )}
+          </div>
           <i className="idshine" aria-hidden="true" />
         </div>
       </div>
-      <p ref={hint} className="idhint"><span>↓</span> {fidget ? 'Grab it, swing it, fling it' : 'Pull the ID down and let go'}</p>
+      <p ref={hint} className="idhint"><span>↓</span> {fidget ? `Grab it, swing it, fling it${canFlip ? '. Tap to flip.' : ''}` : 'Pull the ID down and let go'}</p>
       <button className="link idskip" onClick={trigger}>{fidget ? 'Close' : 'Skip'}</button>
     </div>
   )

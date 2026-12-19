@@ -26,17 +26,21 @@ Anyone can sign in with Google and gets their own private planner.
 ## Features
 - Day / week / month calendar with subject colours
 - One-way, read-only import of a Google Calendar timetable (no duplicates), or add classes by hand
-- Present / absent marking, with a Pending list for missed classes
+- Present / absent marking (tap a selected button again to clear it), with a Pending list for missed classes
+- Undo bar for 6 seconds after any mark; it restores the exact previous marks
 - Subject-wise attendance dashboard (percentage, classes you can still miss)
 - Leave simulator that uses the real classes on the chosen dates, says whether enough classes are left to recover, and can combine several saved plans
 - Class remarks (written any time, opened with a Remarks button), tasks, assignments and tests with an optional due time, shown on the calendar; CSV export
 - Experiential classes: a switch per class or per session; they count as Present automatically
 - Course hours: credits per subject (4 credits = 60 hours) and a one-tap clean-up of classes above the limit. Attendance, hours and leave planning are all counted in real class time (a 90-minute class is 1 h 30 min)
-- Installable on Android as an app, works offline for reading, class reminders
+- Installable on Android as an app (long-press the icon for Today and Pending shortcuts), works offline for reading, class reminders, and one morning reminder (8:00 IST) when yesterday's classes are still not marked
+- Swipe between Overview, Calendar, Attendance and Tasks on a phone (on the Calendar, swiping the calendar itself moves the day, week or month)
+- "Now / Next" countdown line above today's classes
 - Changing or deleting a weekly class asks whether to change future classes only or past classes too, shows what will happen first, and adjusts attendance and hours
-- Holidays cancel classes; the lost class time can be added again at the end (asked first, never above a subject's credit hours)
-- Light and dark theme
-- A fidget ID card: tap the small ID button in the header to play with it (close with Close, Esc or a tap outside)
+- Holidays cancel classes; the lost class time can be added again at the end (asked first, never above a subject's credit hours). Cancelling a single class asks whether to also add a make-up at the end
+- Light and dark theme, and a Motion setting (Medium, A lot, Off) in Settings; it starts Off if the device asks for reduced motion
+- A fidget ID card: tap the small ID button in the header to play with it (close with Close, Esc or a tap outside). It buzzes briefly on release on Android. Optional: turn on "ID card stats" in Settings and tap the card to flip it and see your overall percentage and next class (off by default, because others may see your screen)
+- Two small eyes in the header that follow the mouse on computers (hidden on phones and when Motion is Off)
 - Each person has their own data and can delete their account from Settings
 
 ## Tech stack
@@ -50,8 +54,8 @@ You need free accounts on GitHub, Supabase, Vercel and Google Cloud. Do the step
 2. Open the SQL Editor and run these files from the `supabase/` folder, one at a time, in this order:
    `phase2_schema.sql`, `phase4_attendance.sql`, `phase5b_ignored.sql`, `phase6_holidays.sql`,
    `phase7_notifications.sql`, `phase8_remarks_tasks.sql`, `phase10_profiles.sql`, `phase11_multiuser.sql`,
-   `phase12_credits_experiential.sql`, `phase13_task_time_test.sql`.
-   (`phase1.sql` is not needed.) The last query shows a safety table: every row should say
+   `phase12_credits_experiential.sql`, `phase13_task_time_test.sql`, `phase14_pending_reminder.sql`.
+   The last query shows a safety table: every row should say
    "protected by owner policy" or "locked". If any row says PROBLEM, do not share the app.
 
 ### 2. Vercel (hosting)
@@ -82,7 +86,9 @@ Then import your timetable from Google Calendar, or add subjects and weekly clas
 4. Put the public key in Vercel as `VITE_VAPID_PUBLIC_KEY` and redeploy.
 5. In the SQL Editor, open `supabase/phase7_schedule.sql`, replace `YOUR_PROJECT_REF` and `YOUR_CRON_SECRET`
    only inside the editor (never in GitHub), and run it.
-6. In the installed app, open Settings and turn Class reminders on.
+6. In the installed app, open Settings and turn Class reminders on. The same switch also gives the morning reminder
+   for unmarked classes from the day before (needs `phase14_pending_reminder.sql`). If you already had reminders running,
+   run that file and deploy the updated function again.
 
 ### 6. Account deletion (recommended)
 Deploy `supabase/functions/delete-account/index.ts` as a function named `delete-account` with "Verify JWT" off.
