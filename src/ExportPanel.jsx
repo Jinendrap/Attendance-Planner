@@ -131,7 +131,7 @@ export default function ExportPanel({ semester }) {
     <section className="panel">
       <h2>Export &amp; backup</h2>
       <p className="muted">Downloads your data as CSV files that open in Excel or Google Sheets. Keep a copy now and then as your backup.</p>
-      <div className="row nomargin">
+      <div className="row export">
         <B k="summary">Attendance summary</B>
         <B k="sessions">All classes</B>
         <B k="absences">Absence table</B>

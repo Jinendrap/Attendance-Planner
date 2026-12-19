@@ -149,13 +149,13 @@ button {
 button:active { transform: scale(.97); transition-duration: .12s; }
 button.secondary { background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--ink); border: 1px solid var(--glass-edge); box-shadow: 0 1px 0 rgba(255, 255, 255, .4) inset; }
 button.secondary:hover { background: var(--paper); }
-button.small { padding: 8px 16px; font-size: .9rem; }
+button.small { padding: 10px 16px; font-size: .9rem; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .card button { margin-top: 16px; }
 button.danger { color: var(--danger); border-color: var(--danger); }
 button.link {
-  background: none; color: var(--ink); padding: 0 0 3px; border: 0; border-bottom: 1.5px solid currentColor; border-radius: 0; font-size: .92rem; font-weight: 500;
+  background: none; color: var(--ink); padding: 8px 0 9px; min-height: 36px; border: 0; border-bottom: 1.5px solid currentColor; border-radius: 0; font-size: .92rem; font-weight: 500;
 }
 button.link:hover { background: none; color: var(--muted); }
 /* Button with an arrow chip, like "Start a project" in the template */
@@ -181,7 +181,7 @@ th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .totalrow td { font-weight: 700; background: var(--paper); }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
-.swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 0; margin: 0; }
+.swatch { width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 0; margin: 0; }
 
 /* ---------- Header, clock, theme toggle ---------- */
 .topbar {
@@ -362,6 +362,8 @@ th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color:
 .modal .formhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .modal .formhead h3 { margin: 0; }
 .row.tight { flex-wrap: nowrap; gap: 8px; }
+.row.export { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: stretch; }
+.row.export button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .row.tight button { flex: 1 1 auto; padding-left: 12px; padding-right: 12px; white-space: nowrap; }
 .formgrid label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); min-width: 0; }
 .formgrid label.full { grid-column: 1 / -1; }
@@ -454,7 +456,7 @@ button.acc-head:not(.tile), button.acc-head:not(.tile):active, button.acc-head:n
 .calnav .extra .plus { font-size: 1.2rem; line-height: 1; font-weight: 500; margin-top: -2px; }
 .tgcol.today { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .mcell.today .mnum { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
-select.inline { width: auto; max-width: 55%; padding: 6px 10px; font-size: .85rem; }
+select.inline { width: auto; max-width: 55%; padding: 9px 12px; font-size: .88rem; }
 table.abs { min-width: 520px; }
 table.abs td { font-size: .9rem; }
 tfoot .totalrow td { border-bottom: 0; }
@@ -757,7 +759,7 @@ input, select, textarea { transition: border-color .35s var(--ease), background-
 .cs-sesshead { display: flex; justify-content: space-between; gap: 8px; font-size: .95rem; align-items: baseline; }
 .cs-sesshead span { color: var(--muted); font-size: .8rem; text-align: right; }
 .cs-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.cs button.cs-tool { min-height: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: .8rem; font-weight: 600; }
+.cs button.cs-tool { min-height: 0; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: .8rem; font-weight: 600; }
 .cs button.cs-tool.on { background: var(--ink); color: var(--canvas); border-color: transparent; }
 .cs button.cs-tool.danger { color: var(--danger); border-color: var(--danger); }
 .cs button.cs-switch { width: 52px; height: 32px; flex: none; padding: 3px; border: 0; border-radius: 16px; background: var(--track); display: flex; align-items: center; min-height: 0; transition: background-color .3s var(--ease); }
@@ -786,7 +788,7 @@ input, select, textarea { transition: border-color .35s var(--ease), background-
 .countline strong { color: var(--ink); font-weight: 600; }
 
 .setrow.static { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 22px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-edge); }
-.pill-switch { flex: none; min-width: 78px; padding: 8px 16px; font-size: .85rem; font-weight: 600; border-radius: 999px; }
+.pill-switch { flex: none; min-width: 78px; padding: 10px 16px; font-size: .85rem; font-weight: 600; border-radius: 999px; }
 
 .eyes { display: inline-flex; gap: 3px; flex: none; }
 .eye { width: 15px; height: 19px; border-radius: 50%; background: #fff; border: 1.5px solid var(--line); display: grid; place-items: center; overflow: hidden; }

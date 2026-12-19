@@ -112,7 +112,7 @@ export default function Overview({ semester, version, pendingCount, onGo, onMark
           {focus ? (
             <>
               <span>
-                <span className="circled big">{focus.start}<Pencil seed={1} sw={4} fx={0.28} fy={0.5} maxX={34} maxY={20} /></span>
+                <span className="circled big">{focus.start}<Pencil seed={1} sw={4} fx={0.28} fy={0.5} maxX={16} maxY={20} /></span>
                 <span style={{ display: 'block', marginTop: 12 }}><strong>{focus.subject}</strong></span>
                 <span className="muted">{focus.end ? `until ${focus.end}` : ''}{focus.room ? ` · ${focus.room}` : ''}{focus.faculty ? ` · ${focus.faculty}` : ''}</span>
               </span>
